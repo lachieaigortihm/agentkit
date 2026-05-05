@@ -1,0 +1,1175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AgentKit — Architecture &amp; Functional Flow</title>
+<style>
+  :root {
+    --bg:        #0f1117;
+    --bg2:       #181c27;
+    --bg3:       #1e2333;
+    --border:    #2d3348;
+    --text:      #e2e8f0;
+    --muted:     #8892a4;
+    --accent:    #6c8ef5;
+    --accent2:   #5be0a8;
+    --warn:      #e8a735;
+    --danger:    #f06a6a;
+    --purple:    #b87cee;
+    --teal:      #38bdf8;
+    --radius:    10px;
+    --font:      'Segoe UI', system-ui, sans-serif;
+    --mono:      'Cascadia Code', 'Fira Code', monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 14px;
+    line-height: 1.6;
+    padding: 40px 24px 80px;
+  }
+
+  h1 {
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    color: #fff;
+    margin-bottom: 4px;
+  }
+
+  .subtitle {
+    color: var(--muted);
+    font-size: 13px;
+    margin-bottom: 48px;
+  }
+
+  h2 {
+    font-size: 15px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--muted);
+    margin-bottom: 20px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  section { margin-bottom: 56px; }
+
+  /* ── Stack overview ─────────────────────────────────────── */
+  .stack-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 14px;
+  }
+
+  .stack-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+  }
+
+  .stack-card h3 {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--muted);
+    margin-bottom: 10px;
+  }
+
+  .stack-card ul {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .stack-card ul li {
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  /* ── System overview diagram ────────────────────────────── */
+  .overview {
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+
+  .overview-col {
+    flex: 1;
+    padding: 24px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .overview-col + .overview-col {
+    border-left: 1px solid var(--border);
+  }
+
+  .overview-col h3 {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+
+  .box {
+    border-radius: 7px;
+    padding: 10px 14px;
+    font-size: 13px;
+    font-weight: 500;
+    border: 1px solid transparent;
+  }
+
+  .box--blue   { background: #1a2a4a; border-color: #3a5a9a; color: #93c5fd; }
+  .box--green  { background: #0f2d22; border-color: #1f6048; color: #6ee7b7; }
+  .box--purple { background: #251a3a; border-color: #5a3a8a; color: #c4b5fd; }
+  .box--amber  { background: #2d2010; border-color: #7a5010; color: #fcd34d; }
+  .box--red    { background: #2d1010; border-color: #7a2020; color: #fca5a5; }
+  .box--teal   { background: #0f2430; border-color: #1f5060; color: #7dd3fc; }
+  .box--gray   { background: var(--bg3); border-color: var(--border); color: var(--muted); }
+
+  .arrow-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 0 10px;
+    gap: 4px;
+    color: var(--muted);
+    font-size: 20px;
+  }
+
+  .arrow-label {
+    font-size: 10px;
+    color: var(--muted);
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  /* ── State machine flow ─────────────────────────────────── */
+  .flow {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+  }
+
+  .flow-step {
+    width: 100%;
+    max-width: 720px;
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 22px;
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+    position: relative;
+  }
+
+  .flow-step + .flow-connector {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    color: var(--muted);
+    font-size: 18px;
+    padding: 2px 0;
+  }
+
+  .flow-connector { margin: 0; }
+
+  .flow-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 17px;
+    flex-shrink: 0;
+  }
+
+  .flow-body { flex: 1; }
+  .flow-title {
+    font-weight: 600;
+    font-size: 14px;
+    margin-bottom: 3px;
+  }
+  .flow-desc {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .flow-badge {
+    font-size: 10px;
+    padding: 2px 8px;
+    border-radius: 20px;
+    font-weight: 600;
+    margin-left: 8px;
+    vertical-align: middle;
+  }
+
+  .badge--guard  { background: #3a1f00; color: var(--warn); }
+  .badge--llm    { background: #1a1a4a; color: var(--accent); }
+  .badge--tool   { background: #0f2d22; color: var(--accent2); }
+  .badge--loop   { background: #251a3a; color: var(--purple); }
+
+  .exits {
+    margin-top: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .exit-tag {
+    font-size: 10px;
+    font-family: var(--mono);
+    padding: 2px 7px;
+    border-radius: 4px;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+
+  .exit-tag--terminal {
+    border-color: #5a3030;
+    color: #fca5a5;
+    background: #1e1010;
+  }
+
+  .exit-tag--continue {
+    border-color: #1f5048;
+    color: #6ee7b7;
+    background: #0a1e18;
+  }
+
+  /* ── Guards ─────────────────────────────────────────────── */
+  .guards-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 14px;
+  }
+
+  .guard-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+  }
+
+  .guard-card h3 {
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .guard-card p {
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+
+  .guard-detail {
+    font-size: 11px;
+    font-family: var(--mono);
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 8px 10px;
+    color: var(--accent2);
+    line-height: 1.7;
+  }
+
+  /* ── Tool pipeline ──────────────────────────────────────── */
+  .pipeline {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px 28px;
+    overflow-x: auto;
+  }
+
+  .pipe-step {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    min-width: 110px;
+  }
+
+  .pipe-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+    border: 1px solid transparent;
+  }
+
+  .pipe-label {
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+  }
+
+  .pipe-sublabel {
+    font-size: 10px;
+    color: var(--muted);
+    text-align: center;
+  }
+
+  .pipe-arrow {
+    font-size: 22px;
+    color: var(--border);
+    padding: 0 4px;
+    margin-bottom: 20px;
+    flex-shrink: 0;
+  }
+
+  /* ── LLM providers ──────────────────────────────────────── */
+  .providers {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+
+  .provider-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px 22px;
+  }
+
+  .provider-card h3 {
+    font-size: 14px;
+    font-weight: 600;
+    margin-bottom: 4px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .provider-card p {
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 12px;
+  }
+
+  .provider-card ul {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .provider-card ul li {
+    font-size: 12px;
+    color: var(--muted);
+    padding-left: 14px;
+    position: relative;
+  }
+
+  .provider-card ul li::before {
+    content: '→';
+    position: absolute;
+    left: 0;
+    color: var(--border);
+  }
+
+  .tag {
+    display: inline-block;
+    font-size: 10px;
+    padding: 1px 7px;
+    border-radius: 20px;
+    font-weight: 600;
+  }
+
+  .tag--default { background: #0f2d22; color: #6ee7b7; }
+  .tag--optional { background: #2d2010; color: #fcd34d; }
+  .tag--danger  { background: #2d1010; color: #fca5a5; }
+
+  /* ── API endpoints ──────────────────────────────────────── */
+  .endpoints {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .endpoint {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 18px;
+  }
+
+  .method {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 4px;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+
+  .method--post { background: #0f2d22; color: #6ee7b7; }
+  .method--get  { background: #1a2a4a; color: #93c5fd; }
+
+  .endpoint-path {
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--text);
+    font-weight: 500;
+  }
+
+  .endpoint-desc {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  /* ── Data model ─────────────────────────────────────────── */
+  .schema-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 14px;
+  }
+
+  .schema-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+  }
+
+  .schema-card h3 {
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--accent);
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .field-row {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 3px 0;
+    font-size: 12px;
+  }
+
+  .field-name {
+    font-family: var(--mono);
+    color: var(--text);
+    min-width: 120px;
+  }
+
+  .field-type {
+    font-family: var(--mono);
+    color: var(--purple);
+    font-size: 11px;
+  }
+
+  /* ── States ─────────────────────────────────────────────── */
+  .states {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: flex-start;
+  }
+
+  .state-node {
+    border-radius: 8px;
+    padding: 8px 16px;
+    font-size: 12px;
+    font-family: var(--mono);
+    font-weight: 600;
+    border: 1px solid transparent;
+    text-align: center;
+  }
+
+  .state-arrows {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding-top: 8px;
+  }
+
+  .transitions {
+    width: 100%;
+    overflow-x: auto;
+    padding-bottom: 8px;
+  }
+
+  /* legend */
+  .legend {
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .legend-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  /* divider */
+  hr {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: 48px 0;
+  }
+
+  /* responsive */
+  @media (max-width: 640px) {
+    .providers { grid-template-columns: 1fr; }
+    .overview { flex-direction: column; }
+    .overview-col + .overview-col { border-left: none; border-top: 1px solid var(--border); }
+    .arrow-col { display: none; }
+    .pipeline { flex-direction: column; }
+    .pipe-arrow { transform: rotate(90deg); }
+  }
+</style>
+</head>
+<body>
+
+<h1>AgentKit — Architecture &amp; Functional Flow</h1>
+<p class="subtitle">Deterministic agent runtime · FastAPI + SQLite backend · React + Vite frontend</p>
+
+<!-- ══════════════════════════════════════════════════════════════════════ -->
+<section>
+  <h2>Tech Stack</h2>
+  <div class="stack-grid">
+    <div class="stack-card">
+      <h3>Backend</h3>
+      <ul>
+        <li><span class="dot" style="background:#6c8ef5"></span> Python 3.11</li>
+        <li><span class="dot" style="background:#6c8ef5"></span> FastAPI + Uvicorn</li>
+        <li><span class="dot" style="background:#6c8ef5"></span> Pydantic v2</li>
+        <li><span class="dot" style="background:#6c8ef5"></span> SQLAlchemy 2 (async)</li>
+        <li><span class="dot" style="background:#6c8ef5"></span> SQLite + aiosqlite</li>
+      </ul>
+    </div>
+    <div class="stack-card">
+      <h3>Frontend</h3>
+      <ul>
+        <li><span class="dot" style="background:#5be0a8"></span> React 18 + TypeScript</li>
+        <li><span class="dot" style="background:#5be0a8"></span> Vite 6 (dev proxy)</li>
+        <li><span class="dot" style="background:#5be0a8"></span> Plain CSS (dark theme)</li>
+        <li><span class="dot" style="background:#5be0a8"></span> 1.5 s polling loop</li>
+      </ul>
+    </div>
+    <div class="stack-card">
+      <h3>LLM Providers</h3>
+      <ul>
+        <li><span class="dot" style="background:#b87cee"></span> Mock (default, deterministic)</li>
+        <li><span class="dot" style="background:#e8a735"></span> Local OpenAI-compat (opt-in)</li>
+        <li><span class="dot" style="background:#b87cee"></span> BM25 tool retrieval</li>
+        <li><span class="dot" style="background:#b87cee"></span> httpx (local provider)</li>
+      </ul>
+    </div>
+    <div class="stack-card">
+      <h3>Quality / Testing</h3>
+      <ul>
+        <li><span class="dot" style="background:#38bdf8"></span> pytest + pytest-asyncio</li>
+        <li><span class="dot" style="background:#38bdf8"></span> 237 tests (unit + integration)</li>
+        <li><span class="dot" style="background:#38bdf8"></span> ruff (lint + format)</li>
+        <li><span class="dot" style="background:#38bdf8"></span> mypy (strict types)</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════════════════════════════════ -->
+<section>
+  <h2>System Overview</h2>
+  <div class="overview">
+    <!-- Frontend -->
+    <div class="overview-col">
+      <h3>🖥 Frontend (port 5173)</h3>
+      <div class="box box--green">GoalForm</div>
+      <div class="box box--green">RunList (sidebar)</div>
+      <div class="box box--green">RunDetail + StepList</div>
+      <div class="box box--green">useRunPoller (1.5 s poll)</div>
+      <div class="box box--gray" style="margin-top:4px;font-size:11px;">Vite proxy: /runs → :8000</div>
+    </div>
+
+    <div class="arrow-col">
+      <span>→</span>
+      <span class="arrow-label">HTTP/JSON</span>
+      <span>←</span>
+    </div>
+
+    <!-- API layer -->
+    <div class="overview-col">
+      <h3>🔌 API Layer (port 8000)</h3>
+      <div class="box box--blue">POST /runs</div>
+      <div class="box box--blue">GET /runs</div>
+      <div class="box box--blue">GET /runs/{id}</div>
+      <div class="box box--gray" style="font-size:11px;">BackgroundTasks → executor</div>
+      <div class="box box--gray" style="font-size:11px;">Global 500 handler</div>
+    </div>
+
+    <div class="arrow-col">
+      <span>→</span>
+      <span class="arrow-label">async ORM</span>
+      <span>←</span>
+    </div>
+
+    <!-- State machine -->
+    <div class="overview-col">
+      <h3>⚙️ Agent Runtime</h3>
+      <div class="box box--purple">State Machine (while True)</div>
+      <div class="box box--purple">Guard Manager</div>
+      <div class="box box--purple">LLM Provider Factory</div>
+      <div class="box box--purple">Tool Registry + BM25</div>
+      <div class="box box--purple">Tool Runtime + Retry</div>
+    </div>
+
+    <div class="arrow-col">
+      <span>→</span>
+      <span class="arrow-label">SQLAlchemy</span>
+      <span>←</span>
+    </div>
+
+    <!-- Persistence -->
+    <div class="overview-col">
+      <h3>🗄 Persistence</h3>
+      <div class="box box--amber">SQLite (agentkit.db)</div>
+      <div class="box box--amber">runs table</div>
+      <div class="box box--amber">steps table</div>
+      <div class="box box--gray" style="font-size:11px;">Every step persisted before next</div>
+      <div class="box box--gray" style="font-size:11px;">Cursor-based pagination</div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════════════════════════════════ -->
+<section>
+  <h2>State Machine — Functional Flow</h2>
+  <p style="font-size:12px;color:var(--muted);margin-bottom:20px;">
+    The runtime owns all control flow. The LLM is an untrusted planner that proposes — never decides.
+  </p>
+
+  <div class="flow">
+
+    <div class="flow-step" style="border-color:#3a5a9a; background:#0d1929;">
+      <div class="flow-icon" style="background:#1a2a4a;font-size:20px;">📨</div>
+      <div class="flow-body">
+        <div class="flow-title" style="color:#93c5fd;">POST /runs</div>
+        <div class="flow-desc">Request validated by Pydantic. Run row created with status <code>created</code>. Background task queued — response returns immediately with <code>run_id</code>.</div>
+      </div>
+    </div>
+
+    <div style="text-align:center;color:var(--muted);padding:4px;font-size:18px;">↓</div>
+
+    <div class="flow-step" style="border-color:#3a5a9a; background:#0d1929;">
+      <div class="flow-icon" style="background:#1a2a4a;font-size:20px;">🚀</div>
+      <div class="flow-body">
+        <div class="flow-title" style="color:#93c5fd;">execute_run() starts</div>
+        <div class="flow-desc">Run status → <code>running</code>. GuardManager instantiated with step cap, cost cap, started_at, timeout. LLM provider selected from factory.</div>
+      </div>
+    </div>
+
+    <div style="text-align:center;color:var(--muted);padding:4px;font-size:18px;">↓ <span style="font-size:12px;letter-spacing:1px;">LOOP BEGINS</span></div>
+
+    <div class="flow-step" style="border-color:#7a5010; background:#1a1000;">
+      <div class="flow-icon" style="background:#3a2800;font-size:20px;">🛡</div>
+      <div class="flow-body">
+        <div class="flow-title" style="color:#fcd34d;">
+          Guard: Step Cap + Timeout
+          <span class="flow-badge badge--guard">GUARD</span>
+        </div>
+        <div class="flow-desc">Checked before every LLM call. If step_number &gt; max_steps → terminal <code>step_cap</code>. If elapsed ≥ timeout → terminal <code>timeout</code>.</div>
+        <div class="exits">
+          <span class="exit-tag exit-tag--terminal">step_cap</span>
+          <span class="exit-tag exit-tag--terminal">timeout</span>
+          <span class="exit-tag exit-tag--continue">→ continue</span>
+        </div>
+      </div>
+    </div>
+
+    <div style="text-align:center;color:var(--muted);padding:4px;font-size:18px;">↓</div>
+
+    <div class="flow-step" style="border-color:#2d3a7a; background:#0a1228;">
+      <div class="flow-icon" style="background:#1a2a5a;font-size:20px;">🔍</div>
+      <div class="flow-body">
+        <div class="flow-title" style="color:#93c5fd;">BM25 Tool Retrieval</div>
+        <div class="flow-desc">Goal tokenised against 10-tool corpus. BM25 scores computed (k1=1.5, b=0.75, 3× name boost). Top-5 tool names surfaced to LLM context as <code>candidate_tools</code>.</div>
+      </div>
+    </div>
+
+    <div style="text-align:center;color:var(--muted);padding:4px;font-size:18px;">↓</div>
+
+    <div class="flow-step" style="border-color:#3a3a8a; background:#111130;">
+      <div class="flow-icon" style="background:#222260;font-size:20px;">🤖</div>
+      <div class="flow-body">
+        <div class="flow-title" style="color:#c4b5fd;">
+          LLM Call
+          <span class="flow-badge badge--llm">LLM</span>
+        </div>
+        <div class="flow-desc">Context (goal + past_steps + candidate_tools) sent to provider. Mock returns scripted sequence; Local calls OpenAI-compat endpoint. Cost accumulated.</div>
+      </div>
+    </div>
+
+    <div style="text-align:center;color:var(--muted);padding:4px;font-size:18px;">↓</div>
+
+    <div class="flow-step" style="border-color:#5a3030; background:#1a0a0a;">
+      <div class="flow-icon" style="background:#3a1a1a;font-size:20px;">✅</div>
+      <div class="flow-body">
+        <div class="flow-title" style="color:#fca5a5;">Response Validator</div>
+        <div class="flow-desc">LLM output treated as untrusted. Must be <code>ToolCallResponse</code> or <code>FinalResponse</code>. Unknown type, missing fields, or non-JSON → <code>INVALID_MODEL_RESPONSE</code> error step → terminal.</div>
+        <div class="exits">
+          <span class="exit-tag exit-tag--terminal">error (invalid response)</span>
+          <span class="exit-tag exit-tag--continue">→ continue</span>
+        </div>
+      </div>
+    </div>
+
+    <div style="text-align:center;color:var(--muted);padding:4px;font-size:18px;">↓</div>
+
+    <div class="flow-step" style="border-color:#7a5010; background:#1a1000;">
+      <div class="flow-icon" style="background:#3a2800;font-size:20px;">💰</div>
+      <div class="flow-body">
+        <div class="flow-title" style="color:#fcd34d;">
+          Guard: Cost Cap
+          <span class="flow-badge badge--guard">GUARD</span>
+        </div>
+        <div class="flow-desc">Checked immediately after LLM cost lands. If total_cost ≥ max_cost_usd → terminal <code>cost_cap</code>. Even a FinalResponse that tips the budget hits this before being recorded.</div>
+        <div class="exits">
+          <span class="exit-tag exit-tag--terminal">cost_cap</span>
+          <span class="exit-tag exit-tag--continue">→ continue</span>
+        </div>
+      </div>
+    </div>
+
+    <div style="text-align:center;color:var(--muted);padding:4px;font-size:18px;">↓</div>
+
+    <div class="flow-step" style="border-color:#1f6048; background:#0a2018;">
+      <div class="flow-icon" style="background:#0f3028;font-size:20px;">🏁</div>
+      <div class="flow-body">
+        <div class="flow-title" style="color:#6ee7b7;">Final Answer branch</div>
+        <div class="flow-desc">If response is <code>FinalResponse</code>: persist final step, update run to <code>succeeded</code>. Loop exits. Final answer stored in DB, surfaced by GET /runs/{id}.</div>
+        <div class="exits">
+          <span class="exit-tag exit-tag--terminal">succeeded ✓</span>
+        </div>
+      </div>
+    </div>
+
+    <div style="text-align:center;color:var(--muted);padding:4px;font-size:18px;">↓ <span style="font-size:12px;">if ToolCallResponse</span></div>
+
+    <div class="flow-step" style="border-color:#1f5060; background:#0a1a22;">
+      <div class="flow-icon" style="background:#0f2a36;font-size:20px;">🔧</div>
+      <div class="flow-body">
+        <div class="flow-title" style="color:#7dd3fc;">
+          Tool Runtime + Retry
+          <span class="flow-badge badge--tool">TOOL</span>
+        </div>
+        <div class="flow-desc">
+          Dispatch wrapped in <code>asyncio.wait_for(timeout=remaining_seconds)</code> — hanging tools are actively cancelled.<br/>
+          Retry policy: up to 2 retries if <code>recoverable=True</code>. Non-recoverable errors fail immediately.
+        </div>
+        <div class="exits">
+          <span class="exit-tag exit-tag--terminal">timeout (tool hung)</span>
+          <span class="exit-tag exit-tag--continue">→ result persisted</span>
+        </div>
+      </div>
+    </div>
+
+    <div style="text-align:center;color:var(--muted);padding:4px;font-size:18px;">↓</div>
+
+    <div class="flow-step" style="border-color:#7a5010; background:#1a1000;">
+      <div class="flow-icon" style="background:#3a2800;font-size:20px;">🔁</div>
+      <div class="flow-body">
+        <div class="flow-title" style="color:#fcd34d;">
+          Guard: Stuck Detector
+          <span class="flow-badge badge--guard">GUARD</span>
+        </div>
+        <div class="flow-desc">After each tool call, checks if the last 3 calls were identical (same tool + same args, JSON-normalised). Threshold=3. If stuck → terminal <code>stuck</code>.</div>
+        <div class="exits">
+          <span class="exit-tag exit-tag--terminal">stuck</span>
+          <span class="exit-tag exit-tag--continue">↑ back to top of loop</span>
+        </div>
+      </div>
+    </div>
+
+    <div style="text-align:center;color:var(--muted);padding:4px;font-size:18px;">↑ ——————————————— loop ———————————————— ↑</div>
+
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════════════════════════════════ -->
+<section>
+  <h2>Safety Guards</h2>
+  <div class="guards-grid">
+    <div class="guard-card">
+      <h3><span style="font-size:18px;">📏</span> Step Cap</h3>
+      <p>Hard limit on iterations. Checked before every LLM call — no step is consumed when it fires.</p>
+      <div class="guard-detail">
+        trigger: step_number &gt; max_steps<br/>
+        default: 20 steps<br/>
+        terminal: step_cap
+      </div>
+    </div>
+    <div class="guard-card">
+      <h3><span style="font-size:18px;">💸</span> Cost Cap</h3>
+      <p>Checked immediately after LLM cost is accumulated, before any action is taken on the response.</p>
+      <div class="guard-detail">
+        trigger: total_cost ≥ max_cost_usd<br/>
+        default: $0.50<br/>
+        terminal: cost_cap
+      </div>
+    </div>
+    <div class="guard-card">
+      <h3><span style="font-size:18px;">🔂</span> Stuck Detector</h3>
+      <p>Detects infinite loops where the LLM calls the same tool with the same arguments repeatedly.</p>
+      <div class="guard-detail">
+        key: json(tool_name + args)<br/>
+        threshold: 3 identical calls<br/>
+        terminal: stuck
+      </div>
+    </div>
+    <div class="guard-card">
+      <h3><span style="font-size:18px;">⏱</span> Wall-Clock Timeout</h3>
+      <p>Two-layer enforcement: checked before LLM call AND <code>asyncio.wait_for</code> wraps every tool dispatch so hanging tools are actively cancelled.</p>
+      <div class="guard-detail">
+        default: 60 s<br/>
+        remaining_seconds() → min cap<br/>
+        terminal: timeout
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════════════════════════════════ -->
+<section>
+  <h2>Tool Pipeline</h2>
+  <div class="pipeline">
+    <div class="pipe-step">
+      <div class="pipe-icon" style="background:#1a2a4a;border-color:#3a5a9a;font-size:22px;">📚</div>
+      <div class="pipe-label" style="color:#93c5fd;">Registry</div>
+      <div class="pipe-sublabel">10 ToolDef objects<br/>name, description,<br/>idempotent, parallel_safe</div>
+    </div>
+    <div class="pipe-arrow">→</div>
+    <div class="pipe-step">
+      <div class="pipe-icon" style="background:#251a3a;border-color:#5a3a8a;font-size:22px;">🔍</div>
+      <div class="pipe-label" style="color:#c4b5fd;">BM25 Retriever</div>
+      <div class="pipe-sublabel">k1=1.5, b=0.75<br/>3× name boost<br/>top-5 returned</div>
+    </div>
+    <div class="pipe-arrow">→</div>
+    <div class="pipe-step">
+      <div class="pipe-icon" style="background:#0a1a22;border-color:#1f5060;font-size:22px;">⚡</div>
+      <div class="pipe-label" style="color:#7dd3fc;">Runtime</div>
+      <div class="pipe-sublabel">dispatch table<br/>asyncio.wait_for<br/>retry loop</div>
+    </div>
+    <div class="pipe-arrow">→</div>
+    <div class="pipe-step">
+      <div class="pipe-icon" style="background:#0f2d22;border-color:#1f6048;font-size:22px;">🔄</div>
+      <div class="pipe-label" style="color:#6ee7b7;">Retry Policy</div>
+      <div class="pipe-sublabel">MAX_RETRIES=2<br/>recoverable=True only<br/>non-recov → fail fast</div>
+    </div>
+    <div class="pipe-arrow">→</div>
+    <div class="pipe-step">
+      <div class="pipe-icon" style="background:#1a2a4a;border-color:#3a5a9a;font-size:22px;">📦</div>
+      <div class="pipe-label" style="color:#93c5fd;">ToolResult</div>
+      <div class="pipe-sublabel">{ ok, data, error }<br/>error: { code,<br/>message, recoverable }</div>
+    </div>
+    <div class="pipe-arrow">→</div>
+    <div class="pipe-step">
+      <div class="pipe-icon" style="background:#2d2010;border-color:#7a5010;font-size:22px;">🗄</div>
+      <div class="pipe-label" style="color:#fcd34d;">Persist Step</div>
+      <div class="pipe-sublabel">result_json saved<br/>before next iteration<br/>monotonic step_number</div>
+    </div>
+  </div>
+  <div style="margin-top:14px;background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:14px 18px;">
+    <p style="font-size:12px;color:var(--muted);margin-bottom:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;">10 Available Tools</p>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;">
+      <span class="exit-tag">search_docs</span>
+      <span class="exit-tag">fetch_doc</span>
+      <span class="exit-tag">send_email ¹</span>
+      <span class="exit-tag">create_calendar_event</span>
+      <span class="exit-tag">query_sql</span>
+      <span class="exit-tag">summarise_text</span>
+      <span class="exit-tag">translate</span>
+      <span class="exit-tag">fetch_weather ²</span>
+      <span class="exit-tag">lookup_contact</span>
+      <span class="exit-tag">web_search</span>
+    </div>
+    <p style="font-size:11px;color:var(--muted);margin-top:10px;">
+      ¹ send_email requires <code>idempotency_key</code>; duplicate keys return cached result with <code>meta.idempotency=duplicate</code><br/>
+      ² fetch_weather fails twice per run then succeeds (tests recoverable retry path)
+    </p>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════════════════════════════════ -->
+<section>
+  <h2>LLM Providers</h2>
+  <div class="providers">
+    <div class="provider-card">
+      <h3>🎭 MockLLMProvider <span class="tag tag--default">DEFAULT</span></h3>
+      <p>Fully deterministic. Matches goals by keyword, returns scripted step sequences. Never calls any external service. All tests use this provider.</p>
+      <ul>
+        <li>search_docs → fetch_doc → final</li>
+        <li>weather retry (fails 2×, succeeds 3rd)</li>
+        <li>SQL error scenario</li>
+        <li>stuck loop (always same tool)</li>
+        <li>timeout (injects 2 s delay)</li>
+        <li>cost cap (high mock cost per step)</li>
+      </ul>
+    </div>
+    <div class="provider-card">
+      <h3>🦙 LocalLLMProvider <span class="tag tag--optional">OPTIONAL</span></h3>
+      <p>Routes to a local OpenAI-compatible server (e.g. llama.cpp). Enabled only when <code>ALLOW_LOCAL_LLM=true</code>. Not used in any tests.</p>
+      <ul>
+        <li>Requires backend .env: ALLOW_LOCAL_LLM=true</li>
+        <li>LOCAL_LLM_BASE_URL=http://localhost:8080/v1</li>
+        <li>LOCAL_LLM_MODEL=qwen3.5-9b-q6_k</li>
+        <li>Strict system prompt — JSON only</li>
+        <li>Strips markdown fences from output</li>
+        <li>Malformed JSON → INVALID_MODEL_RESPONSE</li>
+        <li>Same guardrails as mock path</li>
+      </ul>
+    </div>
+  </div>
+  <div style="margin-top:14px;background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:14px 18px;">
+    <p style="font-size:12px;color:#fcd34d;margin-bottom:6px;">⚠ Safety boundary — both providers</p>
+    <p style="font-size:12px;color:var(--muted);">Local model output → response validator → risk policy → tool runtime → persistence → guardrails. The model never executes tools directly.</p>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════════════════════════════════ -->
+<section>
+  <h2>API Endpoints</h2>
+  <div class="endpoints">
+    <div class="endpoint">
+      <span class="method method--post">POST</span>
+      <div>
+        <div class="endpoint-path">/runs</div>
+        <div class="endpoint-desc">Create a new agent run. Validates request, persists run row, fires background executor. Returns <code>{ run_id }</code> immediately.</div>
+      </div>
+    </div>
+    <div class="endpoint">
+      <span class="method method--get">GET</span>
+      <div>
+        <div class="endpoint-path">/runs</div>
+        <div class="endpoint-desc">List runs with cursor-based pagination. Cursor is base64url(<code>created_at|run_id</code>). Returns summary objects.</div>
+      </div>
+    </div>
+    <div class="endpoint">
+      <span class="method method--get">GET</span>
+      <div>
+        <div class="endpoint-path">/runs/{run_id}</div>
+        <div class="endpoint-desc">Full run detail including all steps, final answer, step args/results. Frontend polls this at 1.5 s while status is active.</div>
+      </div>
+    </div>
+    <div class="endpoint">
+      <span class="method method--get">GET</span>
+      <div>
+        <div class="endpoint-path">/health</div>
+        <div class="endpoint-desc">Returns <code>{ "status": "ok" }</code>. Used for startup checks.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════════════════════════════════ -->
+<section>
+  <h2>Run Status State Machine</h2>
+
+  <div class="legend">
+    <div class="legend-item"><div class="legend-dot" style="background:#6c8ef5"></div> Active (frontend polls)</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#5be0a8"></div> Terminal — success</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#f06a6a"></div> Terminal — failure</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#8892a4"></div> Terminal — cancelled</div>
+  </div>
+
+  <div style="background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:24px 28px;overflow-x:auto;">
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+
+      <div class="state-node" style="background:#0d1929;border-color:#3a5a9a;color:#93c5fd;">created</div>
+      <span style="color:var(--muted);">→</span>
+
+      <div class="state-node" style="background:#1a2a4a;border-color:#4a6aaa;color:#93c5fd;">triaging</div>
+      <span style="color:var(--muted);">→</span>
+
+      <div class="state-node" style="background:#1a2a4a;border-color:#4a6aaa;color:#93c5fd;">planned</div>
+      <span style="color:var(--muted);">→</span>
+
+      <div class="state-node" style="background:#1a1a3a;border-color:#5a5aaa;color:#a5b4fc;">running</div>
+      <span style="color:var(--muted);">→</span>
+
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <div class="state-node" style="background:#0f2d22;border-color:#1f6048;color:#6ee7b7;">succeeded</div>
+        <div class="state-node" style="background:#2d1010;border-color:#7a2020;color:#fca5a5;">step_cap</div>
+        <div class="state-node" style="background:#2d1010;border-color:#7a2020;color:#fca5a5;">cost_cap</div>
+        <div class="state-node" style="background:#2d1010;border-color:#7a2020;color:#fca5a5;">stuck</div>
+        <div class="state-node" style="background:#2d1010;border-color:#7a2020;color:#fca5a5;">timeout</div>
+        <div class="state-node" style="background:#2d1010;border-color:#7a2020;color:#fca5a5;">error</div>
+        <div class="state-node" style="background:#1e1e1e;border-color:#4a4a4a;color:#8892a4;">cancelled</div>
+      </div>
+
+    </div>
+    <p style="font-size:11px;color:var(--muted);margin-top:16px;">
+      Note: triage → planned → running states reflect the full spec. Current implementation enters <code>running</code> directly. Triage/HITL is a documented known gap.
+    </p>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════════════════════════════════ -->
+<section>
+  <h2>Data Model</h2>
+  <div class="schema-grid">
+    <div class="schema-card">
+      <h3>Run</h3>
+      <div class="field-row"><span class="field-name">id</span><span class="field-type">str (ULID)</span></div>
+      <div class="field-row"><span class="field-name">goal</span><span class="field-type">str</span></div>
+      <div class="field-row"><span class="field-name">status</span><span class="field-type">RunStatus</span></div>
+      <div class="field-row"><span class="field-name">reason</span><span class="field-type">RunReason | None</span></div>
+      <div class="field-row"><span class="field-name">llm_backend</span><span class="field-type">"mock" | "local"</span></div>
+      <div class="field-row"><span class="field-name">max_steps</span><span class="field-type">int</span></div>
+      <div class="field-row"><span class="field-name">max_cost_usd</span><span class="field-type">float</span></div>
+      <div class="field-row"><span class="field-name">total_cost</span><span class="field-type">float</span></div>
+      <div class="field-row"><span class="field-name">created_at</span><span class="field-type">datetime</span></div>
+      <div class="field-row"><span class="field-name">started_at</span><span class="field-type">datetime | None</span></div>
+      <div class="field-row"><span class="field-name">finished_at</span><span class="field-type">datetime | None</span></div>
+    </div>
+    <div class="schema-card">
+      <h3>Step</h3>
+      <div class="field-row"><span class="field-name">id</span><span class="field-type">str (ULID)</span></div>
+      <div class="field-row"><span class="field-name">run_id</span><span class="field-type">str (FK)</span></div>
+      <div class="field-row"><span class="field-name">step_number</span><span class="field-type">int (monotonic)</span></div>
+      <div class="field-row"><span class="field-name">step_type</span><span class="field-type">"tool_call" | "final"<br/>"guardrail" | "error"</span></div>
+      <div class="field-row"><span class="field-name">status</span><span class="field-type">"succeeded" | "failed"</span></div>
+      <div class="field-row"><span class="field-name">tool_name</span><span class="field-type">str | None</span></div>
+      <div class="field-row"><span class="field-name">args_json</span><span class="field-type">str | None</span></div>
+      <div class="field-row"><span class="field-name">result_json</span><span class="field-type">str | None</span></div>
+      <div class="field-row"><span class="field-name">cost</span><span class="field-type">float</span></div>
+      <div class="field-row"><span class="field-name">created_at</span><span class="field-type">datetime</span></div>
+    </div>
+    <div class="schema-card">
+      <h3>POST /runs — Request</h3>
+      <div class="field-row"><span class="field-name">goal</span><span class="field-type">str (required)</span></div>
+      <div class="field-row"><span class="field-name">max_steps</span><span class="field-type">int 1–100 (def: 20)</span></div>
+      <div class="field-row"><span class="field-name">max_cost_usd</span><span class="field-type">float (def: 0.50)</span></div>
+      <div class="field-row"><span class="field-name">llm_backend</span><span class="field-type">"mock" | "local"</span></div>
+      <br/>
+      <h3 style="margin-top:12px;">POST /runs — Response</h3>
+      <div class="field-row"><span class="field-name">run_id</span><span class="field-type">str</span></div>
+      <br/>
+      <h3 style="margin-top:12px;">ToolResult Contract</h3>
+      <div class="field-row"><span class="field-name">ok</span><span class="field-type">bool</span></div>
+      <div class="field-row"><span class="field-name">data</span><span class="field-type">dict | None</span></div>
+      <div class="field-row"><span class="field-name">error.code</span><span class="field-type">str | None</span></div>
+      <div class="field-row"><span class="field-name">error.message</span><span class="field-type">str | None</span></div>
+      <div class="field-row"><span class="field-name">error.recoverable</span><span class="field-type">bool</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════════════════════════════════ -->
+<section>
+  <h2>Frontend Architecture</h2>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;">
+
+    <div class="stack-card">
+      <h3>Components</h3>
+      <ul>
+        <li><span class="dot" style="background:#5be0a8"></span> App (layout, state)</li>
+        <li><span class="dot" style="background:#5be0a8"></span> GoalForm (submit + adv)</li>
+        <li><span class="dot" style="background:#5be0a8"></span> RunList (sidebar)</li>
+        <li><span class="dot" style="background:#5be0a8"></span> RunDetail (main pane)</li>
+        <li><span class="dot" style="background:#5be0a8"></span> StepList (timeline)</li>
+        <li><span class="dot" style="background:#5be0a8"></span> ErrorBoundary (class)</li>
+      </ul>
+    </div>
+
+    <div class="stack-card">
+      <h3>Hooks</h3>
+      <ul>
+        <li><span class="dot" style="background:#6c8ef5"></span> useRunPoller (1.5 s)</li>
+        <li><span class="dot" style="background:#6c8ef5"></span> useRunList (5 s sidebar)</li>
+        <li><span class="dot" style="background:#6c8ef5"></span> Stops at terminal status</li>
+        <li><span class="dot" style="background:#6c8ef5"></span> cancelledRef cleanup</li>
+      </ul>
+    </div>
+
+    <div class="stack-card">
+      <h3>Error Handling</h3>
+      <ul>
+        <li><span class="dot" style="background:#f06a6a"></span> ApiError (status + code)</span></li>
+        <li><span class="dot" style="background:#f06a6a"></span> Network → NETWORK_ERROR</li>
+        <li><span class="dot" style="background:#f06a6a"></span> 422 FastAPI shape</li>
+        <li><span class="dot" style="background:#f06a6a"></span> 500 contract shape</li>
+        <li><span class="dot" style="background:#f06a6a"></span> ErrorBoundary fallback</li>
+      </ul>
+    </div>
+
+    <div class="stack-card">
+      <h3>Advanced Toggle</h3>
+      <ul>
+        <li><span class="dot" style="background:#e8a735"></span> Max steps (1–100)</li>
+        <li><span class="dot" style="background:#e8a735"></span> Budget USD (0.01–10)</li>
+        <li><span class="dot" style="background:#e8a735"></span> Model mode (mock/local)</li>
+        <li><span class="dot" style="background:#e8a735"></span> Local hidden behind</li>
+        <li><span class="dot" style="background:#e8a735"></span> VITE_ENABLE_LOCAL_LLM</li>
+      </ul>
+    </div>
+
+  </div>
+</section>
+
+<hr/>
+<p style="font-size:11px;color:var(--muted);text-align:center;">
+  AgentKit · Take-home assignment · Built with Claude Code (Sonnet 4.6) · 237 tests passing
+</p>
+
+</body>
+</html>
