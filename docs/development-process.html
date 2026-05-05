@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AgentKit — Development Process</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface2: #1c2128;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #58a6ff;
+      --green: #3fb950;
+      --amber: #d29922;
+      --red: #f85149;
+      --purple: #bc8cff;
+      --cyan: #39d353;
+      --teal: #2ea043;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 14px;
+      line-height: 1.6;
+      padding: 32px 24px 80px;
+    }
+    h1 { font-size: 22px; font-weight: 700; color: var(--accent); margin-bottom: 4px; }
+    .subtitle { color: var(--muted); font-size: 13px; margin-bottom: 40px; }
+
+    /* ── Timeline ── */
+    .timeline { position: relative; padding-left: 32px; }
+    .timeline::before {
+      content: "";
+      position: absolute;
+      left: 11px; top: 0; bottom: 0;
+      width: 2px;
+      background: linear-gradient(to bottom, var(--accent), var(--purple), var(--teal));
+      border-radius: 1px;
+    }
+    .phase {
+      position: relative;
+      margin-bottom: 48px;
+    }
+    .phase-dot {
+      position: absolute;
+      left: -27px; top: 4px;
+      width: 14px; height: 14px;
+      border-radius: 50%;
+      border: 2px solid var(--border);
+      background: var(--surface);
+    }
+    .phase-dot.blue   { border-color: var(--accent);  background: #1a2d4a; }
+    .phase-dot.green  { border-color: var(--green);   background: #1a2d1e; }
+    .phase-dot.amber  { border-color: var(--amber);   background: #2d2310; }
+    .phase-dot.purple { border-color: var(--purple);  background: #251a3a; }
+    .phase-dot.teal   { border-color: var(--teal);    background: #0d2415; }
+    .phase-dot.red    { border-color: var(--red);     background: #2d1015; }
+
+    .phase-header {
+      display: flex; align-items: baseline; gap: 10px;
+      margin-bottom: 10px;
+    }
+    .phase-label {
+      font-size: 11px; font-weight: 600; letter-spacing: 0.06em;
+      text-transform: uppercase; padding: 2px 8px;
+      border-radius: 4px; white-space: nowrap;
+    }
+    .label-blue   { background: #1a2d4a; color: var(--accent); }
+    .label-green  { background: #1a2d1e; color: var(--green); }
+    .label-amber  { background: #2d2310; color: var(--amber); }
+    .label-purple { background: #251a3a; color: var(--purple); }
+    .label-teal   { background: #0d2415; color: var(--teal); }
+    .label-red    { background: #2d1015; color: var(--red); }
+
+    .phase-title { font-size: 16px; font-weight: 600; color: var(--text); }
+
+    .actors {
+      display: flex; flex-wrap: wrap; gap: 6px;
+      margin-bottom: 10px;
+    }
+    .actor {
+      font-size: 11px; padding: 2px 8px; border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+    .actor.human   { border-color: #4493f8; color: #4493f8; background: #111d2e; }
+    .actor.chatgpt { border-color: #10a37f; color: #10a37f; background: #0d1f1a; }
+    .actor.gemini  { border-color: #8e68d6; color: #8e68d6; background: #1a1428; }
+    .actor.claude  { border-color: #cc785c; color: #cc785c; background: #231510; }
+
+    .phase-body { color: var(--muted); font-size: 13px; }
+    .phase-body p { margin-bottom: 6px; }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+    }
+    .card-title {
+      font-size: 12px; font-weight: 600; color: var(--text);
+      margin-bottom: 4px;
+    }
+    .card-body { font-size: 12px; color: var(--muted); }
+
+    .activity-type {
+      display: inline-block;
+      font-size: 10px; font-weight: 700; letter-spacing: 0.05em;
+      text-transform: uppercase; padding: 1px 6px; border-radius: 3px;
+      margin-bottom: 4px;
+    }
+    .at-arch     { background: #1a2d4a; color: var(--accent); }
+    .at-review   { background: #251a3a; color: var(--purple); }
+    .at-iterate  { background: #2d2310; color: var(--amber); }
+    .at-build    { background: #1a2d1e; color: var(--green); }
+    .at-qc       { background: #0d2415; color: var(--teal); }
+    .at-steer    { background: #2d1015; color: var(--red); }
+
+    .arrow {
+      text-align: center;
+      color: var(--border);
+      font-size: 20px;
+      margin: -28px 0 28px;
+    }
+
+    .summary-box {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      border-radius: 8px;
+      padding: 16px 20px;
+      margin-top: 48px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .summary-box strong { color: var(--text); }
+
+    .legend {
+      display: flex; flex-wrap: wrap; gap: 12px;
+      margin-bottom: 32px;
+    }
+    .legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+    .legend-dot { width: 10px; height: 10px; border-radius: 50%; }
+
+    @media (max-width: 600px) {
+      body { padding: 20px 14px 60px; }
+      .cards { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<h1>AgentKit — Development Process</h1>
+<p class="subtitle">Full human-led workflow from assignment brief to submission-ready code</p>
+
+<div class="legend">
+  <div class="legend-item"><div class="legend-dot" style="background:#4493f8"></div> Human</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#10a37f"></div> ChatGPT (GPT o3)</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#8e68d6"></div> Gemini</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#cc785c"></div> Claude Code CLI</div>
+</div>
+
+<div class="timeline">
+
+  <!-- PHASE 1 -->
+  <div class="phase">
+    <div class="phase-dot blue"></div>
+    <div class="phase-header">
+      <span class="phase-label label-blue">Phase 1</span>
+      <span class="phase-title">Assignment ingestion and brief conversion</span>
+    </div>
+    <div class="actors">
+      <span class="actor human">Human</span>
+      <span class="actor chatgpt">ChatGPT</span>
+    </div>
+    <div class="phase-body">
+      <p>The assignment arrived as an HTML file. Rather than paste raw HTML into prompts, the human chose to convert it into a Claude Code–optimised Markdown brief first — a deliberate choice to reduce noise in every subsequent code-generation session.</p>
+      <div class="cards">
+        <div class="card">
+          <div class="activity-type at-arch">Prompt engineering</div>
+          <div class="card-title">HTML → structured Markdown</div>
+          <div class="card-body">ChatGPT converted the assignment HTML into <code>AGENTKIT_CLAUDE_CODE_BRIEF.md</code>, preserving all requirements while removing formatting noise. A contradiction was surfaced: Section 04 (frontend required) vs Section 07 (frontend out of scope). Section 04 was used.</div>
+        </div>
+        <div class="card">
+          <div class="activity-type at-steer">Human steering</div>
+          <div class="card-title">Format optimised for Claude Code</div>
+          <div class="card-body">Explicit instruction: structure the document so each requirement is machine-readable and each component is modular. This decision reduced token waste and hallucination risk in every downstream Claude Code session.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PHASE 2 -->
+  <div class="phase">
+    <div class="phase-dot blue"></div>
+    <div class="phase-header">
+      <span class="phase-label label-blue">Phase 2</span>
+      <span class="phase-title">Tech arch exploration — backend component design</span>
+    </div>
+    <div class="actors">
+      <span class="actor human">Human</span>
+      <span class="actor chatgpt">ChatGPT</span>
+    </div>
+    <div class="phase-body">
+      <p>The human deliberately stepped back from the code and walked through the full backend architecture at a conceptual level before any implementation. This is the most important phase — it shaped every subsequent decision.</p>
+      <div class="cards">
+        <div class="card">
+          <div class="activity-type at-arch">Architecture design</div>
+          <div class="card-title">16 modular backend components</div>
+          <div class="card-body">API layer → Run service → Agent orchestrator → Goal router → Tool retriever → Context builder → LLM gateway → Response validator → Tool runtime → Error classifier → Guardrail manager → Persistence → Logging → Config → Test architecture.</div>
+        </div>
+        <div class="card">
+          <div class="activity-type at-arch">Real-world LLM challenges</div>
+          <div class="card-title">Known failure modes surfaced early</div>
+          <div class="card-body">Context window limits, semantic hallucinations, runtime latency, modality mismatches, and tool bloat — all identified before writing a line of code. Each became a design constraint, not a surprise.</div>
+        </div>
+        <div class="card">
+          <div class="activity-type at-steer">Human steering</div>
+          <div class="card-title">Upfront triage layer</div>
+          <div class="card-body">Human proposed a fast pre-LLM classification layer — route by intent before expensive reasoning begins. ChatGPT validated: this is the "triage nurse" pattern used in production agent systems.</div>
+        </div>
+        <div class="card">
+          <div class="activity-type at-steer">Human steering</div>
+          <div class="card-title">HITL clarification pattern</div>
+          <div class="card-body">Human introduced Human-in-the-Loop before the agent guesses on ambiguous goals. Framed as: pause, persist state, ask user, resume. Prevents cascading hallucinations from a wrong assumption in step 1.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PHASE 3 -->
+  <div class="phase">
+    <div class="phase-dot purple"></div>
+    <div class="phase-header">
+      <span class="phase-label label-purple">Phase 3</span>
+      <span class="phase-title">Architecture review — independent LLM validation</span>
+    </div>
+    <div class="actors">
+      <span class="actor human">Human</span>
+      <span class="actor gemini">Gemini</span>
+    </div>
+    <div class="phase-body">
+      <p>The human brought in Gemini as an independent reviewer to stress-test the architecture before committing to an implementation plan. This is the QC gate on the design, not the code.</p>
+      <div class="cards">
+        <div class="card">
+          <div class="activity-type at-review">Architecture review</div>
+          <div class="card-title">Alignment check vs assignment goals</div>
+          <div class="card-body">Gemini reviewed the full 16-component architecture against the assignment brief. Verdict: well-aligned. The restraint in the design — not over-engineering a mock LLM runtime — was identified as a strength, not a gap.</div>
+        </div>
+        <div class="card">
+          <div class="activity-type at-review">Gap analysis</div>
+          <div class="card-title">5 real-world LLM gaps confirmed</div>
+          <div class="card-body">Context limits, semantic hallucinations, runtime compute/latency, modality mismatches, tool bloat. Gemini confirmed these are the correct production gaps — reinforcing the ChatGPT analysis independently.</div>
+        </div>
+        <div class="card">
+          <div class="activity-type at-iterate">Design iteration</div>
+          <div class="card-title">Orchestrator as state machine</div>
+          <div class="card-body">Gemini stressed the 60-second wall-clock guard as the trickiest implementation detail. Prompted discussion of asyncio.wait_for and what "stuck" actually means in async tool execution.</div>
+        </div>
+        <div class="card">
+          <div class="activity-type at-iterate">Design iteration</div>
+          <div class="card-title">HITL design depth</div>
+          <div class="card-body">Gemini iterated further on the Human-in-the-Loop component — specifically the ask_user tool pattern, pause-and-resume state persistence, and how to surface pending_clarification to the frontend without polling hacks.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PHASE 4 -->
+  <div class="phase">
+    <div class="phase-dot amber"></div>
+    <div class="phase-header">
+      <span class="phase-label label-amber">Phase 4</span>
+      <span class="phase-title">Plan finalisation — deterministic state machine architecture</span>
+    </div>
+    <div class="actors">
+      <span class="actor human">Human</span>
+      <span class="actor chatgpt">ChatGPT</span>
+    </div>
+    <div class="phase-body">
+      <p>After Gemini's review, the human consolidated the architecture into its final, production-shaped form. The critical design principle was locked in: the LLM is not the runtime. The runtime is a deterministic state machine.</p>
+      <div class="cards">
+        <div class="card">
+          <div class="activity-type at-arch">State machine design</div>
+          <div class="card-title">Full status FSM defined</div>
+          <div class="card-body">CREATED → TRIAGING → PLANNED → RUNNING → WAITING_FOR_USER → RUNNING → SUCCEEDED / FAILED / CAPPED / STUCK / CANCELLED. Every state transition owned by the orchestrator, not the LLM.</div>
+        </div>
+        <div class="card">
+          <div class="activity-type at-arch">Risk policy</div>
+          <div class="card-title">Action gating by tool type</div>
+          <div class="card-body">Read-only tools execute automatically. Write tools require confirmation. Non-idempotent tools require idempotency keys. Ambiguous arguments trigger HITL. All four rules surfaced from real-world LLM production experience.</div>
+        </div>
+        <div class="card">
+          <div class="activity-type at-arch">Context window policy</div>
+          <div class="card-title">What the model is NOT allowed to see</div>
+          <div class="card-body">Explicitly defined: no every-historical-run, no full large documents, no raw stack traces, no irrelevant tools. This constraint prevents context pollution and reduces hallucination risk at scale.</div>
+        </div>
+        <div class="card">
+          <div class="activity-type at-arch">Claude Code docs generated</div>
+          <div class="card-title">CLAUDE_CODE_BACKEND_ARCHITECTURE.md</div>
+          <div class="card-body">Architecture rewritten as a modular Claude Code–optimised document. Each component is self-contained with its goal, inputs, outputs, and relationship to adjacent components.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PHASE 5 -->
+  <div class="phase">
+    <div class="phase-dot amber"></div>
+    <div class="phase-header">
+      <span class="phase-label label-amber">Phase 5</span>
+      <span class="phase-title">Claude Code tooling — skills, hooks, CLAUDE.md</span>
+    </div>
+    <div class="actors">
+      <span class="actor human">Human</span>
+      <span class="actor chatgpt">ChatGPT</span>
+      <span class="actor gemini">Gemini</span>
+    </div>
+    <div class="phase-body">
+      <p>Before writing any code, the human invested in building the Claude Code execution environment correctly. This is meta-level engineering: making the AI coding tool itself more reliable.</p>
+      <div class="cards">
+        <div class="card">
+          <div class="activity-type at-arch">Claude Code configuration</div>
+          <div class="card-title">CLAUDE.md — project constitution</div>
+          <div class="card-body">Root CLAUDE.md written with: project mission, non-negotiables, required backend scope, implementation process, quality gates, do-not-do list, and references to all architecture documents. Every Claude Code session reads this first.</div>
+        </div>
+        <div class="card">
+          <div class="activity-type at-arch">Skills designed</div>
+          <div class="card-title">Phase-specific skill files</div>
+          <div class="card-body">backend-phase-builder, architecture-review, test-hardening, readme-writer, api-contract-guardian, commit-checker. Each skill encodes the exact constraints for one type of work session.</div>
+        </div>
+        <div class="card">
+          <div class="activity-type at-arch">Permission model</div>
+          <div class="card-title">.claude/settings.json allowlist</div>
+          <div class="card-body">Allowed: pytest, ruff, mypy, python, git diff. Denied: curl/wget, rm -rf, git push. Human deliberately constrained what Claude Code could do autonomously.</div>
+        </div>
+        <div class="card">
+          <div class="activity-type at-steer">Human steering</div>
+          <div class="card-title">Phase-gated build plan</div>
+          <div class="card-body">docs/BUILD_PLAN.md written with 8 phases and explicit acceptance criteria per phase. Claude Code was instructed to confirm the current phase from this document before every session.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PHASE 6 -->
+  <div class="phase">
+    <div class="phase-dot green"></div>
+    <div class="phase-header">
+      <span class="phase-label label-green">Phase 6</span>
+      <span class="phase-title">Phased code implementation — 8 Claude Code sessions</span>
+    </div>
+    <div class="actors">
+      <span class="actor human">Human</span>
+      <span class="actor claude">Claude Code CLI</span>
+    </div>
+    <div class="phase-body">
+      <p>Implementation proceeded in 8 tightly controlled phases. The human reviewed output after each phase before authorising the next. Claude Code was never given an open-ended "build the whole thing" prompt.</p>
+      <div class="cards">
+        <div class="card">
+          <div class="activity-type at-build">Phase 1</div>
+          <div class="card-title">API + persistence foundation</div>
+          <div class="card-body">FastAPI routes, Pydantic schemas, SQLAlchemy models, SQLite persistence. 67/67 tests passing. Human verified: schema matches API contract, all models type-clean.</div>
+        </div>
+        <div class="card">
+          <div class="activity-type at-build">Phase 2</div>
+          <div class="card-title">Deterministic state machine</div>
+          <div class="card-body">Orchestrator skeleton with state transition ownership. Mock LLM stub. No real LLM integration. Human verified: state transitions match FSM defined in architecture document.</div>
+        </div>
+        <div class="card">
+          <div class="activity-type at-build">Phase 3</div>
+          <div class="card-title">Tool registry, retrieval and runtime</div>
+          <div class="card-body">Tool registry with safety metadata (idempotent, parallel_safe), BM25-style tool retriever, tool runtime with structured error contract. 201/201 tests passing.</div>
+        </div>
+        <div class="card">
+          <div class="activity-type at-build">Phase 4</div>
+          <div class="card-title">Safety guards</div>
+          <div class="card-body">Step cap, cost cap, stuck detector, wall-clock timeout (asyncio.wait_for). 237/237 tests passing. Human specifically verified the timeout guard — the hardest guardrail to test correctly.</div>
+        </div>
+        <div class="card">
+          <div class="activity-type at-build">Phase 5 skipped</div>
+          <div class="card-title">Triage/HITL — deliberate MVP decision</div>
+          <div class="card-body">Human chose to skip Triage/HITL implementation after Phase 4 passed. Reasoning: prove the runtime, pipeline, and guards first. The state machine already reserves waiting_for_user; wiring it is the next slice.</div>
+        </div>
+        <div class="card">
+          <div class="activity-type at-build">Phase 6</div>
+          <div class="card-title">Frontend MVP</div>
+          <div class="card-body">Vite + React + TypeScript. Goal form, run list, run detail, scenario panel, status translation, polling. npm run build and lint clean.</div>
+        </div>
+        <div class="card">
+          <div class="activity-type at-build">Phase 7</div>
+          <div class="card-title">Hardening</div>
+          <div class="card-body">Global exception handlers, structured logging, frontend error boundaries, loading states, empty states. Addressed exactly the concerns listed in the assignment rubric.</div>
+        </div>
+        <div class="card">
+          <div class="activity-type at-build">Phase 8</div>
+          <div class="card-title">README + AI-assist log</div>
+          <div class="card-body">README written to communicate design judgment explicitly. AI-assist log documents the full prompt history across ChatGPT, Gemini, and Claude Code.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PHASE 7 -->
+  <div class="phase">
+    <div class="phase-dot teal"></div>
+    <div class="phase-header">
+      <span class="phase-label label-teal">Phase 7</span>
+      <span class="phase-title">Human code review — does the code match the plan?</span>
+    </div>
+    <div class="actors">
+      <span class="actor human">Human</span>
+      <span class="actor claude">Claude Code CLI</span>
+    </div>
+    <div class="phase-body">
+      <p>After each implementation phase, the human reviewed Claude Code's output against the original architecture documents and the assignment brief. This is the critical loop that prevents AI drift.</p>
+      <div class="cards">
+        <div class="card">
+          <div class="activity-type at-qc">QC gate</div>
+          <div class="card-title">Test count verification</div>
+          <div class="card-body">67 → 201 → 237 tests. Human tracked test count growth phase by phase to ensure new components were actually covered, not just written.</div>
+        </div>
+        <div class="card">
+          <div class="activity-type at-qc">QC gate</div>
+          <div class="card-title">Architecture alignment check</div>
+          <div class="card-body">After each phase: human re-read the relevant section of CLAUDE_CODE_BACKEND_ARCHITECTURE.md and compared to the generated code. Any drift was corrected with a targeted steering prompt in the next session.</div>
+        </div>
+        <div class="card">
+          <div class="activity-type at-qc">QC gate</div>
+          <div class="card-title">Assignment brief compliance</div>
+          <div class="card-body">Final review: re-read teamhiiv-takehome-assignment.html and checked every explicit requirement. Result: all required backend components present; frontend present; one known gap (HITL) honestly documented.</div>
+        </div>
+        <div class="card">
+          <div class="activity-type at-steer">Human steering</div>
+          <div class="card-title">Demo quality improvement</div>
+          <div class="card-body">Human identified the frontend felt static with a fixed mock LLM. Directed addition of 4 new mock scenarios, richer tool data (realistic documents, SQL rows, translations), and a one-click scenario panel for interview demos.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PHASE 8 -->
+  <div class="phase">
+    <div class="phase-dot red"></div>
+    <div class="phase-header">
+      <span class="phase-label label-red">Phase 8</span>
+      <span class="phase-title">Final QC — weaknesses, gaps, and submission packaging</span>
+    </div>
+    <div class="actors">
+      <span class="actor human">Human</span>
+      <span class="actor claude">Claude Code CLI</span>
+    </div>
+    <div class="phase-body">
+      <p>The final phase was an honest review of what was built against what was designed, followed by submission packaging. The human explicitly chose to surface known gaps rather than overclaim.</p>
+      <div class="cards">
+        <div class="card">
+          <div class="activity-type at-qc">Weakness analysis</div>
+          <div class="card-title">Known gaps section in README</div>
+          <div class="card-body">Four honest gaps documented: context window pollution, semantic hallucinations, parallel tool execution, triage/HITL. Each includes the current behaviour and the production fix — demonstrating production awareness, not just MVP delivery.</div>
+        </div>
+        <div class="card">
+          <div class="activity-type at-qc">Missing component check</div>
+          <div class="card-title">vs. assignment brief final pass</div>
+          <div class="card-body">teamhiiv-takehome-assignment.html re-read in full. All required backend scope present. Optional: Docker (excluded by CLAUDE.md), auth (excluded by design). One intentional skip (HITL) documented with rationale.</div>
+        </div>
+        <div class="card">
+          <div class="activity-type at-arch">Local LLM developer mode</div>
+          <div class="card-title">Optional extension beyond assignment</div>
+          <div class="card-body">LocalLLMProvider added behind ALLOW_LOCAL_LLM flag and VITE_ENABLE_LOCAL_LLM_TOGGLE. Demonstrates production thinking (real LLM swap without changing any other component) while keeping mock as the submitted, tested default.</div>
+        </div>
+        <div class="card">
+          <div class="activity-type at-arch">Git history</div>
+          <div class="card-title">Logical commit series</div>
+          <div class="card-body">8 phase-based commits created from final state. True incremental commits were impossible (git init after completion). Honest limitation: file content is at final state in all commits, not intermediate phase state.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /.timeline -->
+
+<div class="summary-box">
+  <strong>Design philosophy summary</strong><br><br>
+  This project was not built with a single "generate the whole solution" prompt. The process was:
+  <strong>human-led architecture → multi-LLM review → controlled phased implementation → human verification after each phase → honest gap documentation.</strong>
+  <br><br>
+  The three AI tools played distinct roles. <strong>ChatGPT</strong> was the primary architecture collaborator — converting the assignment, designing the 16-component backend, and finalising the deterministic state machine pattern.
+  <strong>Gemini</strong> was the independent architecture reviewer — stress-testing the design, confirming the five real-world LLM gaps, and deepening the HITL design.
+  <strong>Claude Code CLI</strong> was the controlled implementation engine — each session was given a tightly scoped prompt, explicit constraints, and a quality gate before the next phase could begin.
+  <br><br>
+  The human's role was to own the architecture, set the constraints, steer away from scope creep, and verify that the generated code matched the planned design at every step.
+</div>
+
+</body>
+</html>

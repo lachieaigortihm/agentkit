@@ -325,6 +325,8 @@ ExpandIQv2/
 
 **Phase 5 (Triage/HITL) was intentionally skipped** — The `waiting_for_user` status, `pending_clarification` field, and `POST /runs/{run_id}/resume` endpoint are defined in the API contract but not implemented in the backend runtime. The frontend renders `pending_clarification: null` from every response. This is a known gap documented below.
 
+HITL and triage routing were central to the architecture design phase — both the ChatGPT planning conversation and the Gemini review pass spent significant time on cascading hallucination risk, the ask_user clarification pattern, and the WAITING_FOR_USER state transition (see `prompts/chatgpt-prompts.txt` sections 2–3 and `prompts/gemini-prompts.txt`). The deliberate decision was to prove the deterministic runtime, tool pipeline, and safety guards end-to-end first. The state machine already reserves `waiting_for_user` and `triaging` states; wiring them up is the logical next slice and would require no structural changes to the persistence layer or API contract.
+
 ---
 
 ## Known gaps and what's next

@@ -1,0 +1,310 @@
+============================================================
+AGENTKIT — ANNOTATED DEVELOPMENT PROCESS SUMMARY
+============================================================
+
+This file maps the full development workflow to activity types,
+showing how human judgment, AI assistance, and QC gates
+interleaved throughout the project.
+
+Prompt logs:
+  - chatgpt-prompts.txt       (planning with ChatGPT GPT o3)
+  - gemini-prompts.txt        (architecture review with Gemini)
+  - claude-code-prompts.txt   (implementation with Claude Code CLI)
+
+Activity type key:
+  [ARCH]    Architecture design or refinement
+  [REVIEW]  Independent review / validation by a second LLM
+  [ITERATE] Design iteration based on feedback or new insight
+  [STEER]   Human steering decision — redirecting or constraining AI
+  [BUILD]   Code generation (Claude Code CLI)
+  [QC]      Quality check — human review, test run, lint, or compliance check
+  [META]    Tooling and process setup (CLAUDE.md, skills, hooks)
+
+============================================================
+STAGE 1 — ASSIGNMENT INGESTION AND BRIEF CONVERSION
+Tool: ChatGPT (GPT o3)
+Source: chatgpt-prompts.txt Section 1
+============================================================
+
+[STEER] Human decides to convert the HTML assignment to Markdown
+  before starting any implementation.
+  Rationale: raw HTML creates formatting noise in code-generation
+  prompts. A structured Markdown brief reduces hallucination risk
+  in downstream Claude Code sessions.
+
+[ARCH] ChatGPT converts teamhiiv-takehome-assignment.html to
+  AGENTKIT_CLAUDE_CODE_BRIEF.md.
+  Output: structured brief with all requirements machine-readable.
+  Contradiction surfaced: Section 04 (frontend required) vs
+  Section 07 (frontend out of scope). Human chose Section 04.
+
+============================================================
+STAGE 2 — TECH ARCH EXPLORATION
+Tool: ChatGPT (GPT o3)
+Source: chatgpt-prompts.txt Section 2
+============================================================
+
+[STEER] Human steps back from implementation to design the full
+  backend architecture first. Explicit instruction: "walk through
+  each modular component / function for just the backend for now."
+
+[ARCH] 16-component backend architecture designed:
+  API layer, Run service, Agent orchestrator, Goal router,
+  Tool retriever, Context builder, LLM gateway, Response validator,
+  Tool runtime, Error classifier, Guardrail manager, Persistence,
+  Structured logging, Config, Test architecture.
+
+[ARCH] Real-world LLM challenge identification:
+  - Context window limits (rolling summaries needed)
+  - Semantic hallucinations (validator can't catch wrong intent)
+  - Runtime compute/latency (async tool execution)
+  - Modality mismatches (tool input/output type contracts)
+  - Tool bloat (retrieval instead of full registry in context)
+
+[STEER] Human introduces upfront triage layer: "a filtering system
+  upfront that works out what LLM to call." Framed as fast
+  pre-reasoning classification before any expensive model call.
+
+[STEER] Human introduces HITL clarification pattern: "I think it
+  might be good for the LLM to go back to the user to confirm any
+  components or ask for additional information prior especially if
+  unclear." Prevents cascading hallucinations from wrong assumption.
+
+[ARCH] Triage router designed: classify intent, task type, ambiguity,
+  risk level, execution mode, and whether clarification is needed.
+
+[ARCH] HITL gate designed: pause run → persist state →
+  ask user → resume. Surfaces pending_clarification to frontend.
+
+============================================================
+STAGE 3 — ARCHITECTURE REVIEW (INDEPENDENT VALIDATION)
+Tool: Gemini
+Source: gemini-prompts.txt
+============================================================
+
+[REVIEW] Human brings in Gemini as independent reviewer.
+  Explicit ask: "do you think there are critical components
+  missing? What are the real-world challenges for these components?"
+
+[REVIEW] Gemini validates alignment with assignment goals.
+  Verdict: well-aligned. Design restraint identified as a strength.
+
+[REVIEW] Gemini confirms the five real-world LLM gaps independently
+  of the ChatGPT analysis — context, hallucinations, latency,
+  modality, tool bloat. All five overlap with ChatGPT's list.
+
+[ITERATE] Gemini flags the 60-second wall-clock guard as the
+  trickiest implementation detail. Prompted design discussion
+  of asyncio.wait_for and what "stuck" means in async execution.
+
+[ITERATE] Gemini deepens the HITL component design:
+  - ask_user tool pattern
+  - pause-and-resume state persistence
+  - pending_clarification surfacing to frontend
+  - preventing cascading hallucinations vs guessing
+
+[STEER] Human asks Gemini: "Can you summarize the key planning
+  components we discussed into a paragraph for the plan update?"
+  Output used as input into the final architecture document.
+
+[QC] Gemini provides coaching on Claude Code skill design:
+  phase-by-phase prompt structure, CLAUDE.md structure,
+  quality gates, and how to constrain Claude Code's autonomy.
+
+============================================================
+STAGE 4 — PLAN FINALISATION AND ARCHITECTURE DOCUMENTS
+Tool: ChatGPT (GPT o3)
+Source: chatgpt-prompts.txt Sections 3–4
+============================================================
+
+[ARCH] Core design principle locked in:
+  "The LLM is not the runtime. The runtime is a deterministic
+  state machine. The LLM proposes; the orchestrator decides."
+
+[ARCH] Full status FSM finalised:
+  CREATED → TRIAGING → PLANNED → RUNNING →
+  WAITING_FOR_USER → RUNNING →
+  SUCCEEDED / FAILED / CAPPED / STUCK / CANCELLED
+
+[ARCH] Risk policy defined:
+  - Read-only tools: auto-execute
+  - Write tools: require confirmation
+  - Non-idempotent tools: require idempotency keys
+  - Ambiguous arguments: trigger HITL
+
+[ARCH] Context window policy defined (what model must NOT see):
+  every historical run, full large documents, raw stack traces,
+  irrelevant tools.
+
+[BUILD] ChatGPT generates CLAUDE_CODE_BACKEND_ARCHITECTURE.md —
+  modular, component-focused, Claude Code–optimised architecture
+  document. Each component has its goal, inputs, outputs, and
+  adjacency context.
+
+============================================================
+STAGE 5 — CLAUDE CODE TOOLING AND META-SETUP
+Tool: ChatGPT (GPT o3) + Gemini
+Source: chatgpt-prompts.txt Section 5
+============================================================
+
+[META] Human asks: "any skills or other critical components you
+  think I should be using?"
+  Output: do NOT use one giant prompt. Use a phased builder with
+  guardrails.
+
+[META] CLAUDE.md written — project constitution:
+  - project mission
+  - non-negotiables (deterministic mock, no cloud LLM)
+  - required backend scope
+  - implementation process
+  - quality gates (pytest, ruff, mypy, npm build, lint)
+  - do-not-do list
+
+[META] .claude/settings.json permission allowlist:
+  Allowed: pytest, ruff, mypy, python, git diff
+  Denied: curl/wget, rm -rf, git push, secrets
+
+[META] Project skills created:
+  /backend-phase-builder  — phased implementation with constraints
+  /backend-core-coder     — targeted backend work
+  /test-hardening         — guard/retry/persistence tests
+  /readme-writer          — submission packaging
+  /api-contract-guardian  — API shape protection
+  /architecture-review    — alignment review
+  /commit-checker         — commit quality gate
+
+[META] docs/BUILD_PLAN.md written — 8 phases with acceptance
+  criteria. Claude Code instructed to confirm current phase
+  from this file before every session.
+
+[STEER] Human designs the starter prompt pattern:
+  "Read CLAUDE.md, AGENTKIT_CLAUDE_CODE_BRIEF.md, and
+  CLAUDE_CODE_BACKEND_ARCHITECTURE.md. Do not write code yet.
+  First produce: implementation plan, file structure, ambiguities,
+  smallest MVP slice, tests for that slice."
+
+============================================================
+STAGE 6 — PHASED IMPLEMENTATION (8 CLAUDE CODE SESSIONS)
+Tool: Claude Code CLI (Sonnet 4.6)
+Source: claude-code-prompts.txt Sessions 1–8
+============================================================
+
+[BUILD] Session 1 — Phase 1: API + persistence
+  Prompt: /backend-phase-builder Phase 1
+  Output: FastAPI routes, Pydantic schemas, SQLAlchemy models,
+    SQLite persistence layer, run serializer.
+  [QC] Human verifies: 67/67 tests passing. Schema matches
+    API contract. All models type-clean (mypy clean).
+
+[BUILD] Session 2 — Phase 2: Deterministic state machine
+  Prompt: /backend-phase-builder Phase 2
+  Constraints: no real LLM, no frontend, no Docker.
+  Output: orchestrator with state transition ownership,
+    mock LLM stub, run service integration.
+  [QC] Human verifies: state transitions match FSM design.
+
+[BUILD] Session 3 — Phase 3: Tool registry, retrieval, runtime
+  Prompt: /backend-phase-builder Phase 3
+  Output: tool registry with safety metadata, BM25-style retriever,
+    tool runtime with structured error contract, 8 tool implementations.
+  [QC] Human verifies: 201/201 tests passing. Tool errors
+    are structured, not raw exceptions.
+
+[BUILD] Session 4 — Phase 4: Safety guards
+  Prompt: /backend-phase-builder Phase 4
+  Emphasis: hard asyncio.wait_for timeout (trickiest guard).
+  Output: step cap, cost cap, stuck detector, wall-clock timeout,
+    guardrail manager integrated into state machine.
+  [QC] Human verifies: 237/237 tests passing. Timeout guard
+    correctly terminates stuck runs. Cost checked before tool dispatch.
+
+[STEER] Human decides to skip Phase 5 (Triage/HITL):
+  "I highly recommend skipping Phase 5 for now."
+  Rationale: prove runtime, pipeline, and guards first.
+  State machine already reserves waiting_for_user state.
+  Known gap documented in README and Known Gaps section.
+
+[BUILD] Session 5 — Phase 6: Frontend MVP
+  Prompt: /frontend-mvp-builder Phase 6
+  Output: Vite + React + TypeScript, goal form, run list,
+    run detail, status translation, polling, error states.
+  [QC] npm run build and lint clean.
+
+[BUILD] Session 6 — Phase 7: Hardening
+  Prompt: /test-hardening Phase 7
+  Output: global exception handlers, structured logging,
+    frontend error boundaries, loading/empty states.
+  [QC] Addressed all concerns in assignment rubric.
+
+[BUILD] Session 7 — Phase 8: README + AI-assist log
+  Prompt: /readme-writer Phase 8
+  Output: README with design philosophy, architecture decisions,
+    API reference, assignment interpretation, known gaps,
+    AI-assist log.
+  [QC] Human reviews: known gaps are honest, not overclaimed.
+
+[BUILD] Session 8 — Post-submission improvements
+  Human-directed additions:
+  - LocalLLMProvider (optional, behind ALLOW_LOCAL_LLM flag)
+  - VITE_ENABLE_LOCAL_LLM_TOGGLE (frontend advanced panel)
+  - 4 new mock LLM scenarios
+  - Richer tool data (realistic documents, SQL rows, translations)
+  - ScenarioPanel (one-click demo cards for interview walkthrough)
+  - docs/architecture.html (visual tech arch diagram)
+
+============================================================
+STAGE 7 — FINAL QC PASS
+Tool: Human + Claude Code CLI
+Source: claude-code-prompts.txt Session 8+
+============================================================
+
+[QC] Assignment brief re-read in full (teamhiiv-takehome-assignment.html).
+  All required backend scope present.
+  All required frontend scope present.
+  One intentional skip (HITL) documented with rationale.
+  Optional items (Docker, auth) excluded by design.
+
+[QC] README known gaps section reviewed:
+  4 honest gaps documented with current behaviour and production fix.
+  Demonstrates production awareness, not just MVP delivery.
+
+[QC] Local LLM mode verified:
+  ALLOW_LOCAL_LLM=false is the submitted default.
+  All tests pass with mock mode only.
+  LocalLLMProvider is lazy-imported — never touched by test suite.
+
+[QC] Git history reviewed:
+  8 logical phase-based commits. Honest limitation: file content
+  is at final state in all commits (git init after completion).
+  Documented in AI-assist log.
+
+============================================================
+KEY DESIGN DECISIONS MADE BY HUMAN (not AI)
+============================================================
+
+1. Use a deterministic state machine — not "let the LLM decide."
+2. Keep LLM_BACKEND=mock as the submitted, tested default.
+3. Skip Triage/HITL in the MVP — prove the runtime first.
+4. Document known gaps honestly rather than overclaiming.
+5. Use three distinct AI tools for distinct roles:
+   ChatGPT = primary architecture collaborator
+   Gemini = independent architecture reviewer
+   Claude Code CLI = controlled implementation engine
+6. Phase-gate the implementation — no open-ended "build it all" prompts.
+7. Add local LLM mode as optional extension, not the default.
+8. Improve demo quality post-submission (scenario panel, richer data).
+
+============================================================
+PROMPT DESIGN PRINCIPLES APPLIED THROUGHOUT
+============================================================
+
+- Convert assets before prompting (HTML → Markdown brief)
+- Separate "plan" from "build" — never prompt both in one message
+- Constrain scope explicitly ("do not write code yet")
+- Name anti-patterns ("do not let the LLM be the state machine")
+- Verify quality gates before advancing phases
+- Use a second LLM as an independent reviewer, not just a second pass
+- Document architectural decisions at the time they are made
+- Surface known gaps rather than hiding them
+
+============================================================

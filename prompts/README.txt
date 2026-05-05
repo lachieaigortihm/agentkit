@@ -8,6 +8,13 @@ as required by the assignment brief (section 08 and 09).
 FILES
 -----
 
+  annotated-process-summary.txt
+    Full development workflow annotated by activity type:
+    [ARCH], [REVIEW], [ITERATE], [STEER], [BUILD], [QC], [META].
+    Maps every major prompt to the stage it belongs to and the
+    human judgment behind it. Start here for the clearest picture
+    of the overall process.
+
   claude-code-prompts.txt
     Complete prompt-by-prompt log of all Claude Code CLI sessions
     (Sessions 1-9, Phases 1-8 plus post-submission improvements).
@@ -21,6 +28,8 @@ FILES
 
   gemini-prompts.txt
     Google Gemini conversations used during the planning phase.
+    Covers: architecture alignment check, gap analysis, HITL
+    design iteration, and Claude Code skill coaching.
 
 TOOLS USED
 ----------
