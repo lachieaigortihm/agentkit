@@ -1,0 +1,507 @@
+============================================================
+CLAUDE CODE PROMPT HISTORY — AgentKit Take-Home Assignment
+============================================================
+
+Tool:    Claude Code CLI
+Model:   Claude Sonnet 4.6
+Mode:    Interactive CLI sessions across multiple days
+Dates:   2026-05-04 to 2026-05-05
+
+Note: Prompts are reproduced as accurately as possible from memory and
+session summaries. Minor wording differences may exist but the intent,
+constraints and steering decisions are faithfully represented.
+
+------------------------------------------------------------
+PRE-SESSION — Architecture and planning documents
+------------------------------------------------------------
+
+Before Claude Code was opened, ChatGPT (GPT o3 thinking) and Gemini were
+used to produce the architecture planning documents and the Claude Code
+briefing files:
+
+  - AGENTKIT_CLAUDE_CODE_BRIEF.md
+  - CLAUDE_CODE_BACKEND_ARCHITECTURE.md
+  - CLAUDE.md
+  - docs/API_CONTRACT.md
+  - docs/BUILD_PLAN.md
+  - docs/LOCAL_LLM_DEVELOPER_MODE.md
+
+See prompts/chatgpt-prompts.txt and prompts/gemini-prompts.txt for those
+conversations.
+
+------------------------------------------------------------
+SESSION 1 — Phases 1 and 2: Backend skeleton and state machine
+------------------------------------------------------------
+
+PROMPT:
+  Read CLAUDE.md, AGENTKIT_CLAUDE_CODE_BRIEF.md,
+  CLAUDE_CODE_BACKEND_ARCHITECTURE.md, docs/API_CONTRACT.md and
+  docs/BUILD_PLAN.md.
+
+  Do not write code yet.
+
+  Produce:
+  1. A concise implementation plan.
+  2. Proposed backend and frontend file structure.
+  3. Any contradictions or ambiguity in the spec.
+  4. The smallest MVP slice that satisfies the required backend scope.
+  5. The tests you will create for the first slice.
+
+  Important:
+  - The runtime must be a deterministic state machine.
+  - The mock LLM must remain deterministic.
+  - Optional local LLM mode is developer-only and must not replace the
+    mock path.
+  - The LLM must not own control flow.
+  - The frontend must be built against docs/API_CONTRACT.md.
+  - Keep the first implementation slice small.
+
+CLAUDE OUTPUT SUMMARY:
+  Produced implementation plan, file structure tree, flagged the
+  Python 3.12 vs 3.11 availability issue (3.12 not installed in the
+  environment), proposed using StrEnum and SQLAlchemy 2.x async.
+
+HUMAN STEERING:
+  Confirmed to proceed with Python 3.11 and document the decision.
+  Confirmed SQLite over Postgres.
+
+---
+
+PROMPT:
+  Proceed with Phase 1 from docs/BUILD_PLAN.md.
+
+  Implement backend API and persistence only.
+
+  Do not implement the full agent loop yet.
+  Do not build the frontend yet.
+
+  Acceptance criteria:
+  - FastAPI app runs.
+  - SQLite persistence works.
+  - POST /runs creates a persisted run.
+  - GET /runs returns summaries shaped for the frontend.
+  - GET /runs/{run_id} returns detail shaped for the frontend.
+  - Tests cover the API and repository.
+  - ruff and mypy pass, or pyright is configured and documented.
+
+CLAUDE OUTPUT SUMMARY:
+  Created: app/main.py, app/config.py, app/db/models.py,
+  app/db/repository.py, app/db/session.py, app/api/schemas.py,
+  app/api/routes_runs.py, app/api/serializers.py, app/runs/states.py,
+  pyproject.toml, conftest.py, test_runs_api.py, test_schemas.py,
+  test_serializers.py.
+
+HUMAN STEERING:
+  Accepted output. Ran pytest, ruff, mypy — all passed.
+
+---
+
+PROMPT:
+  Proceed with Phase 2 from docs/BUILD_PLAN.md.
+
+  Implement the deterministic state machine, context manager, response
+  validator and mock LLM normal success path.
+
+  Do not implement real LLM integration.
+  Do not build frontend yet.
+  Do not add Docker.
+
+  Acceptance criteria:
+  - Normal mock run reaches succeeded.
+  - Steps are persisted.
+  - Final answer is returned top-level through GET /runs/{run_id}.
+  - Integration test asserts persisted run and steps.
+
+CLAUDE OUTPUT SUMMARY:
+  Created: app/agent/state_machine.py, app/agent/context_manager.py,
+  app/agent/response_validator.py, app/llm/base.py, app/llm/mock_llm.py,
+  app/llm/factory.py.
+  Added test_mock_llm.py, test_response_validator.py,
+  test_context_manager.py, test_run_lifecycle.py (basic happy path).
+
+HUMAN STEERING:
+  Accepted output. All checks passed.
+
+------------------------------------------------------------
+SESSION 2 — Phase 3: Tool registry, retrieval, runtime, retry
+------------------------------------------------------------
+
+PROMPT:
+  Phase 3 is complete and solid. Let's execute Phase 3: The Real Tools.
+
+  Implement:
+  - 10 real mock tools with the structured error contract
+    (ok / data / error with code, message, recoverable)
+  - BM25-lite retriever (top-5, no external dependencies)
+  - Tool runtime / dispatcher with retry policy
+    (recoverable errors retry up to 2 times, non-recoverable fail fast)
+  - Wire into state_machine.py replacing any Phase 2 stubs
+
+  Constraints:
+  - send_email must enforce idempotency_key with a structured error if
+    missing, and cache results by key to prevent duplicate sends
+  - fetch_weather must fail twice per run_id then succeed (to exercise
+    the retry path in tests)
+  - BM25 must give a name-token boost so "send email" in a goal reliably
+    surfaces send_email in the top-5
+  - All tools in the registry must have parallel_safe and idempotent flags
+  - The LLM must not own control flow — tool dispatch goes through the
+    runtime only
+
+  Tests required before moving on:
+  - Unit tests for retrieval ranking (at least 15 cases)
+  - Unit tests for tool implementations (idempotency, SQL guards, missing args)
+  - Unit tests for retry policy
+  - Integration tests for the weather retry scenario and SQL error scenario
+
+  Do not finish until all tests pass, ruff is clean, and mypy is happy.
+
+CLAUDE OUTPUT SUMMARY:
+  Created: app/tools/schemas.py, app/tools/registry.py,
+  app/tools/implementations.py, app/tools/retriever.py,
+  app/tools/runtime.py, app/tools/retry_policy.py.
+  Updated: app/agent/state_machine.py (removed stubs, wired retriever
+  and tool runtime), app/agent/context_manager.py (added candidate_tools),
+  app/llm/mock_llm.py (added weather retry and SQL error scenarios),
+  app/llm/base.py (added candidate_tools field to LLMContext).
+  Added: test_retrieval.py (18 tests), test_tools.py (25 tests),
+  test_retry_policy.py (10 tests).
+  Extended test_run_lifecycle.py with weather retry and SQL error scenarios.
+
+HUMAN STEERING:
+  Several ruff fixes required (unused imports, ambiguous variable name,
+  dead code in retriever.py). Fixed iteratively until clean.
+  mypy flagged missing `from typing import Any` after import block was
+  replaced — fixed.
+  All 237 tests passing before moving on.
+
+------------------------------------------------------------
+SESSION 3 — Phase 4: Safety guards
+------------------------------------------------------------
+
+PROMPT:
+  Phase 3 is complete and solid. Let's execute Phase 4: The Safety Guards.
+
+  Implement 4 guards in app/agent/guards.py and integrate into
+  state_machine.py:
+
+  1. Step cap — fires before the LLM call, uses max_steps from the run,
+     terminates with reason step_cap
+  2. Cost cap — checked immediately after LLM cost is accumulated, before
+     any action is taken on the response, terminates with reason cost_cap
+  3. Stuck detector — watches for the same (tool_name, args) pair
+     repeating 3 times using JSON-normalised key, terminates with reason stuck
+  4. Wall-clock timeout — CRITICAL: must use asyncio.wait_for to actively
+     cancel hanging tools, not just check elapsed time. remaining_seconds()
+     must always return a positive value to prevent wait_for(timeout=0).
+     Terminates with reason timeout.
+
+  Update mock_llm.py with:
+  - A stuck scenario (always returns the same tool call)
+  - A cost cap scenario (high cost per step)
+
+  Write unit tests for all 4 guards including edge cases.
+  Write integration tests for cost_cap, stuck, and timeout.
+  Timeout tests must use set_tool_delay() to inject a 2s delay and a
+  50ms run ceiling so tests complete fast.
+
+  Do not finish until all tests pass, ruff is clean, and mypy is happy.
+
+CLAUDE OUTPUT SUMMARY:
+  Created: app/agent/guards.py (GuardManager with 4 guards, GuardResult
+  dataclass, remaining_seconds() floor), tests/unit/test_guards.py
+  (36 tests).
+  Updated: app/agent/state_machine.py (guard integration at correct
+  positions in loop), app/tools/implementations.py (set_tool_delay,
+  _tool_delays dict), app/llm/mock_llm.py (stuck and timeout scenarios).
+  Extended test_run_lifecycle.py with cost_cap, stuck, timeout scenarios.
+
+HUMAN STEERING:
+  Fixed ruff B007 (unused loop variable `i` → `_`).
+  Fixed ruff UP041 (asyncio.TimeoutError → builtin TimeoutError).
+  Guards were initially checking guard._stuck_threshold (private attribute)
+  in state_machine.py — asked Claude to add a public stuck_threshold
+  property to GuardManager.
+  All 237 tests passing before moving on.
+
+------------------------------------------------------------
+SESSION 4 — Phase 6: Frontend
+------------------------------------------------------------
+
+PROMPT:
+  Phase 4 is complete and the backend core scope is done. Let's skip
+  Phase 5 (Triage/HITL) for now and execute Phase 6: The Frontend.
+
+  Create a Vite + React + TypeScript frontend in frontend/.
+
+  Requirements:
+  - Single-page app, no routing, no complex state management
+  - Two-column layout: sidebar (past runs) + main panel (goal form + run detail)
+  - Goal input as a plain textarea — max_steps and max_cost_usd hidden
+    behind an "Advanced" toggle, not visible by default
+  - Live updates while a run is active — poll GET /runs/{id} every 1-2
+    seconds, stop polling at terminal status
+  - Final answer must be the most prominent thing on screen when a run
+    succeeds — not buried in the step list
+  - Translate all terminal reasons (step_cap, cost_cap, stuck, timeout,
+    error) into plain human language — never show raw codes as the primary message
+  - Sidebar shows goal, outcome glyph and relative timestamp per run;
+    clicking a row reopens that run
+  - Step timeline shows friendly_message by default; raw args/result
+    behind an expandable Details button
+  - Handle loading, empty and error states — no infinite spinners
+  - Use a Vite dev proxy for /runs → http://localhost:8000 (no CORS)
+  - Dark theme with plain CSS
+  - Ctrl+Enter to submit the form
+
+  Do not add auth, routing, a design system, or features outside this list.
+  Please generate the complete frontend app, components, hooks and CSS.
+
+CLAUDE OUTPUT SUMMARY:
+  Created: frontend/ directory with vite.config.ts, tsconfig files,
+  package.json, index.html, src/main.tsx, src/App.tsx, src/index.css,
+  src/vite-env.d.ts (required for CSS import type resolution),
+  src/api/types.ts, src/api/client.ts,
+  src/components/GoalForm.tsx (with Advanced toggle),
+  src/components/RunDetail.tsx (final answer card prominent, failure card),
+  src/components/StepList.tsx (friendly messages, expandable raw detail),
+  src/components/Sidebar.tsx, src/components/StatusBadge.tsx,
+  src/hooks/useRunPoller.ts (1500ms, stops at terminal),
+  src/hooks/useRunList.ts (5000ms sidebar refresh).
+
+HUMAN STEERING:
+  npm run build failed with "Cannot find module './index.css'" — fixed by
+  creating src/vite-env.d.ts with /// <reference types="vite/client" />.
+  Accepted remaining output.
+
+------------------------------------------------------------
+SESSION 5 — Phase 7: Hardening
+------------------------------------------------------------
+
+PROMPT:
+  Phase 6 is complete and the frontend looks great. Let's move to
+  Phase 7: Hardening.
+
+  Four specific tasks:
+
+  1. React Error Boundary — add a class component ErrorBoundary that wraps
+     the whole app in main.tsx. Should catch render errors and show a plain
+     fallback with a Reload button rather than a blank white screen.
+
+  2. FastAPI global 500 handler — add an exception_handler(Exception) to
+     the FastAPI app that catches any unhandled exception, logs it with the
+     request method and path, and returns a structured JSON response in the
+     same shape as our error contract: { error: { code, message } }
+
+  3. Frontend API error handling — replace the basic fetch wrapper with one
+     that handles: our contract shape { error: { code, message } }, FastAPI
+     422 validation shape { detail: [{ msg, loc }] }, FastAPI plain string
+     { detail: "..." }, and network failures (server down). Introduce an
+     ApiError class with status (number | null) and code string.
+
+  4. Structured logging — add Python standard library logging only, no
+     external observability libraries. Configure once at import in main.py
+     using logging.config.dictConfig. Add a timestamped console formatter.
+     Silence uvicorn.access and sqlalchemy.engine to WARNING. Log run start,
+     tool dispatch, tool result and guard triggers in state_machine.py.
+
+  Do not use any external observability libraries (no Sentry, no OpenTelemetry,
+  no Datadog). Do not use structlog. Standard library only.
+
+  Please implement these changes and ensure all backend and frontend checks
+  still pass.
+
+CLAUDE OUTPUT SUMMARY:
+  Updated: app/main.py (dictConfig logging, lifespan logs, global 500 handler),
+  app/agent/guards.py (added stuck_threshold property),
+  app/agent/state_machine.py (run-start log, tool dispatch/result logs,
+  fixed guard._stuck_threshold → guard.stuck_threshold),
+  frontend/src/api/client.ts (ApiError class, extractErrorMessage helper,
+  fetchJSON with try/catch for network failures),
+  frontend/src/components/ErrorBoundary.tsx (class component),
+  frontend/src/main.tsx (wrapped tree in ErrorBoundary),
+  frontend/src/index.css (error boundary styles).
+
+HUMAN STEERING:
+  All 237 tests still passing, ruff clean, mypy clean, npm run build clean.
+
+------------------------------------------------------------
+SESSION 6 — Phase 8: README and AI-Assist Log
+------------------------------------------------------------
+
+PROMPT:
+  The codebase is complete and rock solid. Let's execute Phase 8: The
+  README and AI-Assist Log.
+
+  Write the README.md at the project root. It must include:
+
+  1. Running the service — copy-pasteable commands for backend venv,
+     uvicorn, frontend npm dev, pytest, ruff, mypy and npm run build.
+     Include a note about Python 3.11 vs 3.12.
+
+  2. Architecture and design decisions — include an ASCII diagram of the
+     state machine loop, a component boundary table, BM25 rationale,
+     guard implementation notes (especially the asyncio.wait_for choice
+     and the cost cap timing decision).
+
+  3. Known gaps / what's next — include at least: context window pollution,
+     semantic hallucinations, async parallel tool execution, Triage/HITL,
+     the resume endpoint. Be honest about what's missing.
+
+  4. AI-Assist Log — document that Claude Code Sonnet 4.6 was used via the
+     CLI across 8 phases, describe the phased test-driven approach, list the
+     5 key user-enforced architectural decisions, give a rough contribution
+     breakdown (~90% generated / 100% directed).
+
+  Format professionally using Markdown. Ensure the README is formatted
+  professionally using Markdown.
+
+CLAUDE OUTPUT SUMMARY:
+  Created: README.md with all sections, ASCII state machine diagram,
+  component table, BM25 rationale, guard notes, project structure tree,
+  7 known gaps with production fixes, full AI-Assist Log.
+
+HUMAN STEERING:
+  Accepted output as-is.
+
+------------------------------------------------------------
+SESSION 7 — Local LLM developer mode (frontend toggle)
+------------------------------------------------------------
+
+PROMPT (paraphrased):
+  I had a look at the frontend. I clicked on the advanced section and I
+  can't actually see the option where I can use my local LLM. I have a
+  feeling it's something I need to change a toggle in the code then it
+  adjusts the frontend?
+
+CLAUDE RESPONSE:
+  Explained that VITE_ENABLE_LOCAL_LLM_TOGGLE was never implemented
+  (spec said "if implemented"). Offered Option A (env var only) or
+  Option B (full frontend toggle implementation).
+
+FOLLOW-UP PROMPT:
+  Option B please.
+
+CLAUDE OUTPUT SUMMARY:
+  Created: backend/app/llm/local_llm.py (LocalLLMProvider using httpx,
+  OpenAI-compatible endpoint, JSON parsing with markdown fence stripping,
+  structured error on malformed output).
+  Updated: backend/app/llm/factory.py (lazy import of local provider,
+  rejects local when ALLOW_LOCAL_LLM=false),
+  backend/app/api/schemas.py (widened llm_backend to Literal["mock","local"],
+  model_validator rejects local when flag off),
+  backend/app/config.py (added local_llm_base_url, local_llm_model,
+  local_llm_timeout),
+  frontend/src/api/client.ts (added llm_backend to CreateRunInput),
+  frontend/src/components/GoalForm.tsx (Model mode dropdown in Advanced,
+  guarded by import.meta.env.VITE_ENABLE_LOCAL_LLM_TOGGLE),
+  frontend/src/index.css (adv-select and adv-hint--warn styles).
+  Created: frontend/.env.local (VITE_ENABLE_LOCAL_LLM_TOGGLE=true),
+  backend/.env.example (ALLOW_LOCAL_LLM=false as safe default).
+
+FOLLOW-UP PROMPT:
+  ALLOW_LOCAL_LLM can you turn it to allow?
+
+CLAUDE RESPONSE:
+  Created backend/.env with ALLOW_LOCAL_LLM=true.
+
+HUMAN STEERING:
+  All 237 tests still passing. ruff and mypy clean.
+
+------------------------------------------------------------
+SESSION 8 — Git setup and commit history
+------------------------------------------------------------
+
+PROMPT (paraphrased):
+  Reading back to the original ask teamhiiv-takehome-assignment.html do
+  you think we have completed all tasks? Any issues or areas we need to
+  work through?
+
+CLAUDE RESPONSE:
+  Full gap analysis. Identified: no git repo, no .gitignore (would commit
+  .venv/node_modules/.env), no prompts/ directory, backend/.env should be
+  .env.example, keyboard accessibility unverified.
+
+FOLLOW-UP PROMPT:
+  yes [proceed with git setup]
+
+CLAUDE OUTPUT SUMMARY:
+  Created: .gitignore (covers .venv, node_modules, .env, *.db, dist/, etc.),
+  backend/.env.example (safe defaults, ALLOW_LOCAL_LLM=false).
+  Renamed backend/.env → backend/.env.example.
+  Ran git init, git branch -m main.
+  Made 8 logical commits representing each build phase.
+
+------------------------------------------------------------
+SESSION 9 — Demo scenarios and richer tool data
+------------------------------------------------------------
+
+PROMPT (paraphrased):
+  The frontend is a bit boring. In terms of testing and what it can do I
+  think it's mainly because it's kind of hard coded, no actual LLM to test.
+  Any ideas to make it more interesting for the interview demo?
+
+CLAUDE RESPONSE:
+  Proposed: 4 new mock LLM scenarios with richer tool data, plus a
+  ScenarioPanel component with one-click demo cards.
+
+HUMAN STEERING:
+  Confirmed to proceed.
+
+CLAUDE OUTPUT SUMMARY:
+  New mock scenarios: pricing summary (3 steps), book meeting with Bob
+  (3 steps), translate onboarding guide to French/Spanish (3 steps),
+  weather check for Sydney/Melbourne/Brisbane/Perth/Auckland (1 step + retry).
+  Richer tool data: realistic pricing tiers, customer SQL rows, full weather
+  report with humidity/UV/wind, contact with role/phone/timezone, calendar
+  event with meeting link, real French/Spanish onboarding translations,
+  multi-result web search, compression ratio on summarise.
+  Created: frontend/src/components/ScenarioPanel.tsx (6 scenario cards,
+  success/retry/guard badges, one-click launch).
+  Updated: frontend/src/App.tsx (ScenarioPanel in empty state),
+  frontend/src/index.css (scenario panel styles),
+  backend/pyproject.toml (line-length 100→120).
+
+HUMAN STEERING:
+  Several ruff E501 violations from long data strings — bumped line-length
+  to 120 and manually shortened 3 remaining offenders.
+  All 237 tests still passing.
+
+------------------------------------------------------------
+CONTRIBUTION BREAKDOWN
+------------------------------------------------------------
+
+  Architecture decisions:      Lachie (directed), Claude (documented)
+  Build phasing and order:     Lachie
+  All code generation:         Claude Sonnet 4.6 (~90% of lines)
+  Code review and steering:    Lachie (100% — accepted, rejected, or corrected)
+  Constraint enforcement:      Lachie (asyncio.wait_for, no external libs,
+                                mock-first, LLM must not own control flow,
+                                idempotency_key enforcement)
+  Bug fixes:                   Collaborative (Claude caught most, Lachie
+                                caught private attribute access on guards)
+  Final responsibility:        Lachie owns every line committed
+
+------------------------------------------------------------
+KEY USER-ENFORCED ARCHITECTURAL DECISIONS
+------------------------------------------------------------
+
+  1. "The LLM must not own control flow" — explicit while True state
+     machine, LLM output treated as untrusted input that must be validated
+     before any action is taken.
+
+  2. "Do not move to the next phase until all tests pass, ruff is clean,
+     and mypy is happy" — enforced at every phase boundary.
+
+  3. send_email must enforce idempotency_key with a structured error —
+     not optional, not a warning.
+
+  4. Wall-clock timeout must use asyncio.wait_for so hanging tools are
+     actively cancelled, not just detected after the fact.
+
+  5. No heavy external dependencies — no vector DBs, no
+     Datadog/OpenTelemetry/structlog. Standard library logging only.
+
+============================================================
+END OF CLAUDE CODE PROMPT LOG
+============================================================

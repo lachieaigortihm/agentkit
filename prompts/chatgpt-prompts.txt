@@ -1,0 +1,24 @@
+============================================================
+CHATGPT PROMPT HISTORY — AgentKit Take-Home Assignment
+============================================================
+
+Tool:    ChatGPT
+Model:   GPT o3 (thinking mode)
+Purpose: Architecture planning and generation of Claude Code briefing
+         documents before implementation began.
+
+Outputs produced:
+  - AGENTKIT_CLAUDE_CODE_BRIEF.md
+  - CLAUDE_CODE_BACKEND_ARCHITECTURE.md
+  - CLAUDE.md (initial version)
+  - docs/API_CONTRACT.md
+  - docs/BUILD_PLAN.md
+  - docs/LOCAL_LLM_DEVELOPER_MODE.md
+
+------------------------------------------------------------
+[PASTE YOUR CHATGPT CONVERSATION HERE]
+
+Export options:
+  - ChatGPT share link → copy the full conversation text
+  - Or paste key prompts and responses below in plain text
+------------------------------------------------------------

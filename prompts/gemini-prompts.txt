@@ -1,0 +1,14 @@
+============================================================
+GEMINI PROMPT HISTORY — AgentKit Take-Home Assignment
+============================================================
+
+Tool:    Google Gemini
+Purpose: [Describe what Gemini was used for in this project]
+
+------------------------------------------------------------
+[PASTE YOUR GEMINI CONVERSATION HERE]
+
+Export options:
+  - Copy the conversation text from the Gemini interface
+  - Or summarise the key prompts and what was produced
+------------------------------------------------------------
