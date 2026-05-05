@@ -490,3 +490,191 @@ async def test_timeout_readable_via_api(
     data = resp.json()
     assert data["status"] == "timeout"
     assert data["reason"] == "timeout"
+
+
+# ── Pricing scenario ──────────────────────────────────────────────────────────
+
+PRICING_GOAL = "Can you give me a pricing summary for the ExpandIQ plans?"
+# search_docs + fetch_doc + summarise_text + final = 4 steps
+PRICING_STEP_COUNT = 4
+PRICING_TOOL_STEP_COUNT = 3
+
+
+async def test_pricing_run_succeeds(db_session: AsyncSession) -> None:
+    run = await repository.create_run(db_session, goal=PRICING_GOAL)
+    await execute_run(run.id, db_session)
+
+    updated = await repository.get_run(db_session, run.id)
+    assert updated is not None
+    assert updated.status == RunStatus.SUCCEEDED
+    assert updated.reason == "succeeded"
+
+
+async def test_pricing_exact_step_count(db_session: AsyncSession) -> None:
+    run = await repository.create_run(db_session, goal=PRICING_GOAL)
+    await execute_run(run.id, db_session)
+
+    steps = await repository.get_steps_for_run(db_session, run.id)
+    assert len(steps) == PRICING_STEP_COUNT
+
+
+async def test_pricing_tool_sequence(db_session: AsyncSession) -> None:
+    run = await repository.create_run(db_session, goal=PRICING_GOAL)
+    await execute_run(run.id, db_session)
+
+    steps = await repository.get_steps_for_run(db_session, run.id)
+    tool_steps = [s for s in steps if s.step_type == "tool_call"]
+    assert [s.tool_name for s in tool_steps] == ["search_docs", "fetch_doc", "summarise_text"]
+
+
+async def test_pricing_final_answer_contains_pricing_info(db_session: AsyncSession) -> None:
+    run = await repository.create_run(db_session, goal=PRICING_GOAL)
+    await execute_run(run.id, db_session)
+
+    steps = await repository.get_steps_for_run(db_session, run.id)
+    answer = extract_final_answer(steps)
+    assert answer is not None
+    assert any(kw in answer.lower() for kw in ("starter", "pro", "enterprise", "pricing"))
+
+
+# ── Book meeting scenario ─────────────────────────────────────────────────────
+
+BOOK_MEETING_GOAL = "book a meeting with Bob to review the Q3 results"
+# lookup_contact + create_calendar_event + send_email + final = 4 steps
+BOOK_MEETING_STEP_COUNT = 4
+
+
+async def test_book_meeting_run_succeeds(db_session: AsyncSession) -> None:
+    run = await repository.create_run(db_session, goal=BOOK_MEETING_GOAL)
+    await execute_run(run.id, db_session)
+
+    updated = await repository.get_run(db_session, run.id)
+    assert updated is not None
+    assert updated.status == RunStatus.SUCCEEDED
+
+
+async def test_book_meeting_exact_step_count(db_session: AsyncSession) -> None:
+    run = await repository.create_run(db_session, goal=BOOK_MEETING_GOAL)
+    await execute_run(run.id, db_session)
+
+    steps = await repository.get_steps_for_run(db_session, run.id)
+    assert len(steps) == BOOK_MEETING_STEP_COUNT
+
+
+async def test_book_meeting_tool_sequence(db_session: AsyncSession) -> None:
+    run = await repository.create_run(db_session, goal=BOOK_MEETING_GOAL)
+    await execute_run(run.id, db_session)
+
+    steps = await repository.get_steps_for_run(db_session, run.id)
+    tool_steps = [s for s in steps if s.step_type == "tool_call"]
+    assert [s.tool_name for s in tool_steps] == [
+        "lookup_contact",
+        "create_calendar_event",
+        "send_email",
+    ]
+
+
+async def test_book_meeting_final_answer_mentions_bob(db_session: AsyncSession) -> None:
+    run = await repository.create_run(db_session, goal=BOOK_MEETING_GOAL)
+    await execute_run(run.id, db_session)
+
+    steps = await repository.get_steps_for_run(db_session, run.id)
+    answer = extract_final_answer(steps)
+    assert answer is not None
+    assert "bob" in answer.lower()
+
+
+# ── Translate scenario ────────────────────────────────────────────────────────
+
+TRANSLATE_FR_GOAL = "translate the onboarding guide to French"
+TRANSLATE_ES_GOAL = "translate the onboarding guide to Spanish"
+# search_docs + fetch_doc + translate + final = 4 steps
+TRANSLATE_STEP_COUNT = 4
+
+
+async def test_translate_fr_run_succeeds(db_session: AsyncSession) -> None:
+    run = await repository.create_run(db_session, goal=TRANSLATE_FR_GOAL)
+    await execute_run(run.id, db_session)
+
+    updated = await repository.get_run(db_session, run.id)
+    assert updated is not None
+    assert updated.status == RunStatus.SUCCEEDED
+
+
+async def test_translate_fr_exact_step_count(db_session: AsyncSession) -> None:
+    run = await repository.create_run(db_session, goal=TRANSLATE_FR_GOAL)
+    await execute_run(run.id, db_session)
+
+    steps = await repository.get_steps_for_run(db_session, run.id)
+    assert len(steps) == TRANSLATE_STEP_COUNT
+
+
+async def test_translate_fr_tool_sequence(db_session: AsyncSession) -> None:
+    run = await repository.create_run(db_session, goal=TRANSLATE_FR_GOAL)
+    await execute_run(run.id, db_session)
+
+    steps = await repository.get_steps_for_run(db_session, run.id)
+    tool_steps = [s for s in steps if s.step_type == "tool_call"]
+    assert [s.tool_name for s in tool_steps] == ["search_docs", "fetch_doc", "translate"]
+
+
+async def test_translate_es_run_succeeds(db_session: AsyncSession) -> None:
+    run = await repository.create_run(db_session, goal=TRANSLATE_ES_GOAL)
+    await execute_run(run.id, db_session)
+
+    updated = await repository.get_run(db_session, run.id)
+    assert updated is not None
+    assert updated.status == RunStatus.SUCCEEDED
+
+
+async def test_translate_es_uses_correct_tool(db_session: AsyncSession) -> None:
+    """Confirm the translate tool is called (Spanish path uses same tool name)."""
+    run = await repository.create_run(db_session, goal=TRANSLATE_ES_GOAL)
+    await execute_run(run.id, db_session)
+
+    steps = await repository.get_steps_for_run(db_session, run.id)
+    tool_steps = [s for s in steps if s.step_type == "tool_call"]
+    assert tool_steps[-1].tool_name == "translate"
+
+
+# ── Weather simple scenario ───────────────────────────────────────────────────
+
+WEATHER_SIMPLE_GOAL = "What is the weather in Sydney today?"
+# fetch_weather + final = 2 steps
+WEATHER_SIMPLE_STEP_COUNT = 2
+
+
+async def test_weather_simple_run_succeeds(db_session: AsyncSession) -> None:
+    run = await repository.create_run(db_session, goal=WEATHER_SIMPLE_GOAL)
+    await execute_run(run.id, db_session)
+
+    updated = await repository.get_run(db_session, run.id)
+    assert updated is not None
+    assert updated.status == RunStatus.SUCCEEDED
+
+
+async def test_weather_simple_exact_step_count(db_session: AsyncSession) -> None:
+    run = await repository.create_run(db_session, goal=WEATHER_SIMPLE_GOAL)
+    await execute_run(run.id, db_session)
+
+    steps = await repository.get_steps_for_run(db_session, run.id)
+    assert len(steps) == WEATHER_SIMPLE_STEP_COUNT
+
+
+async def test_weather_simple_tool_is_fetch_weather(db_session: AsyncSession) -> None:
+    run = await repository.create_run(db_session, goal=WEATHER_SIMPLE_GOAL)
+    await execute_run(run.id, db_session)
+
+    steps = await repository.get_steps_for_run(db_session, run.id)
+    assert steps[0].tool_name == "fetch_weather"
+    assert steps[1].step_type == "final"
+
+
+async def test_weather_simple_final_answer_contains_city(db_session: AsyncSession) -> None:
+    run = await repository.create_run(db_session, goal=WEATHER_SIMPLE_GOAL)
+    await execute_run(run.id, db_session)
+
+    steps = await repository.get_steps_for_run(db_session, run.id)
+    answer = extract_final_answer(steps)
+    assert answer is not None
+    assert "sydney" in answer.lower()
