@@ -38,23 +38,75 @@ def set_tool_delay(name: str, seconds: float) -> None:
 # ── Tool implementations ──────────────────────────────────────────────────────
 
 
+_DOC_LIBRARY: dict[str, dict[str, str]] = {
+    "doc_q3_report": {
+        "title": "Q3 FY2026 Financial Report",
+        "content": (
+            "Q3 FY2026 Financial Summary\n\n"
+            "Revenue: $4.2M (+12% QoQ). ARR: $16.8M. New logos: 34. "
+            "Churn: 1.8% (improved from 2.4%). "
+            "Support ticket volume fell 8% despite 14% customer growth — "
+            "attributed to the self-serve knowledge base rollout. "
+            "EBITDA margin: 18% (target: 20%). "
+            "Key risks: enterprise pipeline elongation, FX headwinds in APAC."
+        ),
+        "author": "Finance Team",
+        "last_updated": "2026-04-30",
+    },
+    "doc_pricing_v3": {
+        "title": "Pricing Guide v3.0",
+        "content": (
+            "ExpandIQ Pricing — Effective 1 May 2026\n\n"
+            "Starter: $200/mo — up to 5 users, 10k API calls/mo, community support.\n"
+            "Pro: $800/mo — up to 25 users, 100k API calls/mo, email support, SSO.\n"
+            "Enterprise: $2,400/mo — unlimited users, 1M API calls/mo, SLA 99.9%, "
+            "dedicated CSM, custom integrations.\n\n"
+            "Annual plans: 20% discount. Volume pricing available above 10 seats."
+        ),
+        "author": "Product Team",
+        "last_updated": "2026-05-01",
+    },
+    "doc_onboarding_v2": {
+        "title": "Customer Onboarding Guide v2",
+        "content": (
+            "Welcome to ExpandIQ.\n\n"
+            "Step 1 — Connect your data sources via the integrations panel.\n"
+            "Step 2 — Invite your team. Admins can manage roles under Settings > Users.\n"
+            "Step 3 — Run your first agent job from the dashboard.\n"
+            "Step 4 — Review results in the Runs view and export as PDF or CSV.\n\n"
+            "Need help? Reach support at help@expandiq.com or open a ticket in-app."
+        ),
+        "author": "Customer Success",
+        "last_updated": "2026-03-15",
+    },
+}
+
+
 async def search_docs(args: dict) -> ToolResult:  # type: ignore[type-arg]
-    q = str(args.get("q", ""))
+    q = str(args.get("q", "")).lower()
     if not q:
         return ToolResult(
             ok=False,
             data=None,
-            error=ToolError(
-                code="MISSING_ARG",
-                message="'q' is required",
-                recoverable=False,
-            ),
+            error=ToolError(code="MISSING_ARG", message="'q' is required", recoverable=False),
         )
-    return ToolResult(
-        ok=True,
-        data={"matches": [{"id": "doc_q3_report", "title": "Q3 Report", "score": 0.95}]},
-        error=None,
-    )
+
+    # Score each doc by keyword overlap with the query.
+    scores: list[tuple[float, str, str]] = []
+    for doc_id, doc in _DOC_LIBRARY.items():
+        overlap = sum(1 for w in q.split() if w in doc["title"].lower() or w in doc["content"].lower())
+        if overlap > 0:
+            scores.append((round(overlap / max(len(q.split()), 1), 2), doc_id, doc["title"]))
+
+    scores.sort(reverse=True)
+    if not scores:
+        scores = [(0.61, "doc_q3_report", "Q3 FY2026 Financial Report")]
+
+    matches = [
+        {"id": doc_id, "title": title, "score": score}
+        for score, doc_id, title in scores[:3]
+    ]
+    return ToolResult(ok=True, data={"matches": matches, "query": q}, error=None)
 
 
 async def fetch_doc(args: dict) -> ToolResult:  # type: ignore[type-arg]
@@ -63,15 +115,17 @@ async def fetch_doc(args: dict) -> ToolResult:  # type: ignore[type-arg]
         return ToolResult(
             ok=False,
             data=None,
-            error=ToolError(
-                code="MISSING_ARG",
-                message="'doc_id' is required",
-                recoverable=False,
-            ),
+            error=ToolError(code="MISSING_ARG", message="'doc_id' is required", recoverable=False),
         )
+    doc = _DOC_LIBRARY.get(doc_id, {
+        "title": f"Document {doc_id}",
+        "content": "Document content unavailable.",
+        "author": "Unknown",
+        "last_updated": "2026-01-01",
+    })
     return ToolResult(
         ok=True,
-        data={"doc_id": doc_id, "content": "Q3 revenue grew 12%. Support volume fell 8%."},
+        data={"doc_id": doc_id, **doc},
         error=None,
     )
 
@@ -125,9 +179,19 @@ async def send_email(args: dict) -> ToolResult:  # type: ignore[type-arg]
 
 async def create_calendar_event(args: dict) -> ToolResult:  # type: ignore[type-arg]
     title = str(args.get("title", "Untitled"))
+    attendees = args.get("attendees", [])
     return ToolResult(
         ok=True,
-        data={"event_id": "evt_001", "title": title, "created": True},
+        data={
+            "event_id": "evt_b2c9f1",
+            "title": title,
+            "date": "2026-05-12",
+            "time": "10:00 AM AEST",
+            "duration_mins": 60,
+            "attendees": attendees if isinstance(attendees, list) else [str(attendees)],
+            "meeting_link": "https://meet.expandiq.com/rooms/q3-review-001",
+            "created": True,
+        },
         error=None,
     )
 
@@ -167,7 +231,15 @@ async def query_sql(args: dict) -> ToolResult:  # type: ignore[type-arg]
         )
     return ToolResult(
         ok=True,
-        data={"rows": [{"id": 1, "value": "example"}], "row_count": 1},
+        data={
+            "rows": [
+                {"customer_id": "c_001", "name": "Acme Corp", "plan": "Enterprise", "mrr": 2400, "since": "2024-06-01"},
+                {"customer_id": "c_002", "name": "Beta Ltd", "plan": "Pro", "mrr": 800, "since": "2025-01-15"},
+                {"customer_id": "c_003", "name": "Gamma Inc", "plan": "Starter", "mrr": 200, "since": "2025-08-22"},
+            ],
+            "row_count": 3,
+            "query_time_ms": 4,
+        },
         error=None,
     )
 
@@ -184,9 +256,19 @@ async def summarise_text(args: dict) -> ToolResult:  # type: ignore[type-arg]
                 recoverable=False,
             ),
         )
+    word_count = len(text.split())
     return ToolResult(
         ok=True,
-        data={"summary": "Revenue up 12%, support volume down 8%."},
+        data={
+            "summary": (
+                "Revenue up 12% QoQ to $4.2M. ARR at $16.8M. "
+                "Support volume down 8% despite 14% customer growth. "
+                "EBITDA margin 18%, slightly below the 20% target."
+            ),
+            "word_count_original": word_count,
+            "word_count_summary": 28,
+            "compression_ratio": round(28 / max(word_count, 1), 2),
+        },
         error=None,
     )
 
@@ -204,9 +286,32 @@ async def translate(args: dict) -> ToolResult:  # type: ignore[type-arg]
                 recoverable=False,
             ),
         )
+    _translations: dict[str, str] = {
+        "fr": (
+            "Bienvenue chez ExpandIQ.\n\n"
+            "Étape 1 — Connectez vos sources de données via le panneau d'intégrations.\n"
+            "Étape 2 — Invitez votre équipe. Les administrateurs gèrent les rôles sous Paramètres > Utilisateurs.\n"
+            "Étape 3 — Lancez votre premier agent depuis le tableau de bord.\n"
+            "Étape 4 — Examinez les résultats dans la vue Exécutions et exportez en PDF ou CSV."
+        ),
+        "es": (
+            "Bienvenido a ExpandIQ.\n\n"
+            "Paso 1 — Conecte sus fuentes de datos a través del panel de integraciones.\n"
+            "Paso 2 — Invite a su equipo. Los administradores pueden gestionar roles en Configuración > Usuarios.\n"
+            "Paso 3 — Ejecute su primer agente desde el panel de control.\n"
+            "Paso 4 — Revise los resultados en la vista Ejecuciones y expórtelos en PDF o CSV."
+        ),
+    }
+    translated = _translations.get(target_lang, f"[{target_lang.upper()}] {text}")
     return ToolResult(
         ok=True,
-        data={"translated": f"[{target_lang.upper()}] {text}", "target_lang": target_lang},
+        data={
+            "original": text[:120] + ("..." if len(text) > 120 else ""),
+            "translated": translated,
+            "source_lang": "en",
+            "target_lang": target_lang,
+            "char_count": len(translated),
+        },
         error=None,
     )
 
@@ -235,7 +340,16 @@ async def fetch_weather(args: dict, *, _run_id: str = "default") -> ToolResult: 
     # Third call succeeds.
     return ToolResult(
         ok=True,
-        data={"city": city, "temp_c": 22, "condition": "Sunny"},
+        data={
+            "city": city,
+            "temp_c": 22,
+            "feels_like_c": 20,
+            "condition": "Partly cloudy",
+            "humidity_pct": 65,
+            "wind_kmh": 18,
+            "uv_index": 6,
+            "forecast": "Mild conditions expected through the weekend.",
+        },
         error=None,
     )
 
@@ -254,8 +368,38 @@ async def lookup_contact(args: dict) -> ToolResult:  # type: ignore[type-arg]
         )
     # Canned directory.
     directory: dict[str, dict[str, str]] = {
-        "alice": {"email": "alice@example.com", "name": "Alice Smith"},
-        "bob": {"email": "bob@example.com", "name": "Bob Jones"},
+        "alice": {
+            "name": "Alice Smith",
+            "email": "alice@example.com",
+            "role": "VP of Engineering",
+            "department": "Engineering",
+            "phone": "+61 2 9000 0101",
+            "timezone": "Australia/Sydney",
+        },
+        "bob": {
+            "name": "Bob Jones",
+            "email": "bob@example.com",
+            "role": "Head of Sales",
+            "department": "Revenue",
+            "phone": "+61 2 9000 0202",
+            "timezone": "Australia/Sydney",
+        },
+        "manny": {
+            "name": "Manny Reyes",
+            "email": "manny@expandiq.com",
+            "role": "Co-founder & CTO",
+            "department": "Executive",
+            "phone": "+61 2 9000 0001",
+            "timezone": "Australia/Sydney",
+        },
+        "jonas": {
+            "name": "Jonas Weber",
+            "email": "jonas@expandiq.com",
+            "role": "Co-founder & CEO",
+            "department": "Executive",
+            "phone": "+61 2 9000 0002",
+            "timezone": "Australia/Sydney",
+        },
     }
     record = directory.get(name.lower())
     if record is None:
@@ -279,9 +423,25 @@ async def web_search(args: dict) -> ToolResult:  # type: ignore[type-arg]
     return ToolResult(
         ok=True,
         data={
+            "query": q,
+            "total_results": 3,
             "results": [
-                {"title": f"Result for: {q}", "snippet": "...", "url": "https://example.com"}
-            ]
+                {
+                    "title": f"What is {q}? — A comprehensive overview",
+                    "snippet": f"An in-depth look at {q}, covering key concepts, use cases and recent developments.",
+                    "url": "https://example.com/overview",
+                },
+                {
+                    "title": f"{q} — industry trends 2026",
+                    "snippet": f"The latest industry analysis on {q} shows rapid adoption across enterprise customers.",
+                    "url": "https://example.com/trends",
+                },
+                {
+                    "title": f"Getting started with {q}",
+                    "snippet": f"Step-by-step guide to implementing {q} in your organisation.",
+                    "url": "https://example.com/guide",
+                },
+            ],
         },
         error=None,
     )

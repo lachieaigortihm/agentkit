@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { GoalForm } from "./components/GoalForm";
 import { RunDetail } from "./components/RunDetail";
+import { ScenarioPanel } from "./components/ScenarioPanel";
 import { Sidebar } from "./components/Sidebar";
 import { useRunList } from "./hooks/useRunList";
 
@@ -50,9 +51,10 @@ export default function App() {
               <p className="empty-state-icon" aria-hidden="true">◎</p>
               <p className="empty-state-title">No run selected</p>
               <p className="empty-state-body">
-                Enter a goal above to start a new run, or select a past run from
-                the sidebar.
+                Enter a goal above to start a new run, or launch one of the
+                demos below.
               </p>
+              <ScenarioPanel onRunCreated={handleRunCreated} />
             </div>
           )}
         </main>
